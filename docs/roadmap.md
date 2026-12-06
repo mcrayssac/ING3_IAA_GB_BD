@@ -1,6 +1,6 @@
 # Project Roadmap
 
-[![Detailed project Gantt showing 26 tasks across M1–M8 and illustrative dependency steps 00–10. M1 and tasks M1.1, M1.2, M1.3, M2.1, M2.2, and M2.3 are complete. M2.4, M3.1, and M4.1 are ready to start. Optional extensions and three transversal activities remain on the roadmap.](diagrams/roadmap-gantt.svg)](diagrams/roadmap-gantt.svg)
+[![Detailed project Gantt showing 26 tasks across M1–M8 and illustrative dependency steps 00–10. As of 5 December 2026, M3.1 and M4.1 are ready to start, and milestones M1 and M2 with tasks M1.1 to M1.3 and M2.1 to M2.4 are complete. Optional extensions and three transversal activities remain on the roadmap.](diagrams/roadmap-gantt.svg)](diagrams/roadmap-gantt.svg)
 
 [Editable Excalidraw source](diagrams/roadmap-gantt.excalidraw).
 
@@ -14,10 +14,10 @@ Build a reproducible pipeline using yellow taxi records for **May, June, and Jul
 
 The tasks below provide a basis for allocation between both collaborators. Each task has a stable ID, an expected output, and explicit prerequisites. A prerequisite's accepted output must be available before the dependent task can be completed. Planned dates, effort estimates, and owners remain unset.
 
-Status as of **22 September 2026**: **M1 is complete**, and M2.1 source
-identification, M2.2 local retrieval, and M2.3 RustFS publication are complete. **M2.4, M3.1, and M4.1
-are ready to start** because their prerequisites are complete. Ready does not
-mean implementation has begun. Completion and readiness labels in the Gantt
+As of **5 December 2026**, **M1 and M2 are complete**. M2 covers source
+identification, local retrieval, RustFS publication, and direct retrieval.
+**M3.1 and M4.1 are ready to start** because their prerequisites are complete.
+Ready does not mean implementation has begun. Completion and readiness labels in the Gantt
 record this status without changing its dependency steps. Other tasks remain
 uncompleted.
 
@@ -62,14 +62,14 @@ network endpoint stayed unchanged. Credentials were kept in an ignored local
 The production bucket and source objects were outside M1.3 verification.
 They were subsequently created and verified in M2.3 on 22 September 2026. Warehouse tables and Spark JDBC integration belong to later tasks.
 
-### M2. Data Retrieval — Exercise 1
+### M2. Data Retrieval — Exercise 1 — Complete
 
-| ID | Task / expected output | Depends on |
-|---|---|---|
-| M2.1 | Identify the three monthly files, dictionaries, and lookup data | None |
-| M2.2 | Implement local retrieval of the selected Parquet files | M1.1, M2.1 |
-| M2.3 | Upload local trip files and reference snapshots to RustFS and verify availability | M2.2, M1.3 |
-| M2.4 | Automate direct retrieval into RustFS with repeatable execution | M2.3 |
+| ID | Task / expected output | Depends on | Status |
+|---|---|---|---|
+| M2.1 | Identify the three monthly files, dictionaries, and lookup data | None | Complete |
+| M2.2 | Implement local retrieval of the selected Parquet files | M1.1, M2.1 | Complete |
+| M2.3 | Upload local trip files and reference snapshots to RustFS and verify availability | M2.2, M1.3 | Complete |
+| M2.4 | Automate direct retrieval into RustFS with repeatable execution | M2.3 | Complete |
 
 M2.1 source identification is complete. The [source catalog](data-sources.md)
 records successful availability checks for all three monthly files and verified
@@ -108,9 +108,22 @@ The [source catalog](data-sources.md#verified-rustfs-publication--m23) records
 receipt keys, actual versions, platform, and limitations. RustFS 1.0.0 remains
 running for this project. Other project services were not started for M2.3.
 
-**M2.4 is ready to start.** M2 remains incomplete until direct retrieval is
-implemented and verified. M3.2 still requires the M3.1 data contract. All local
-staging files remain ignored by Git. Other operating systems have not been tested.
+**M2.4 is complete.** On **5 December 2026**, the
+[direct retrieval command](../exo1_data_retrieval/docs/direct-retrieval.md)
+streamed all three trip files from TLC into an empty bucket. It ran from a module
+copy without any `data/` directory. Each object matched its pinned size, SHA-256,
+schemas, and row count, for **11,458,193 rows**. A rerun with TLC unreachable
+reused all three objects and added one receipt. A run against `nyc-taxi` reused
+the M2.3 objects, and its only change was one new receipt. An interrupted
+transfer exited with status 130 and left no object or pending multipart upload.
+`spark-submit` ran the same command on the Compose cluster, where both workers
+decoded the objects through S3A.
+
+All **68 ordinary tests** and all **8 explicit RustFS tests** passed. The
+[source catalog](data-sources.md#verified-direct-retrieval--m24) records receipt
+keys, versions, and limitations. M3.2 still requires the M3.1 data contract. All
+local staging files remain ignored by Git. Other operating systems have not been
+tested.
 
 ### M3. Data Validation and Cleaning — Exercise 2, Branch 1
 
@@ -194,7 +207,7 @@ Maintain setup instructions, execution commands, code documentation, diagrams, a
 ## Sequencing and Completion
 
 - Milestone numbers group work. They do not impose complete sequential execution.
-- Cleaning can begin after the initial RustFS upload in M2.3, while direct retrieval in M2.4 is developed.
+- Cleaning can begin after the initial RustFS upload in M2.3. It does not depend on direct retrieval in M2.4.
 - Warehouse modeling in M4.1 can begin before cleaning implementation finishes.
 - Both ingestion branches use shared validation from M3.2. Warehouse loading requires the schema from M4.2, but does not wait for the Parquet export in M3.3.
 - Dashboard and prediction tasks can proceed independently once their respective inputs are available.

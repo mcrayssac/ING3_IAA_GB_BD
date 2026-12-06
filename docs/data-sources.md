@@ -5,8 +5,9 @@ The [official TLC source page](https://www.nyc.gov/site/tlc/about/tlc-trip-recor
 lists all three monthly files, the yellow-taxi dictionary, and the zone lookup.
 Source checks passed on **2026-09-19**. M2.2 downloaded and fully read the monthly
 files on **2026-09-21**. M2.3 published and remotely verified the trip files and
-reference snapshot on **2026-09-22**. Local staging remains available.
-**M2.1, M2.2, and M2.3 are complete.**
+reference snapshot on **2026-09-22**. M2.4 retrieved the trip files directly into
+RustFS and verified them against pinned values on **2026-12-05**. Local staging
+remains available. **M2.1, M2.2, M2.3, and M2.4 are complete.**
 
 ## Monthly Trip Files
 
@@ -179,7 +180,67 @@ platforms and storage implementations were not tested.
 
 See the [publication workflow](../exo1_data_retrieval/docs/publication.md) for
 commands, immutable-object conflicts, partial-run recovery, and receipt fields.
-Direct retrieval into RustFS remains M2.4 work.
+
+## Verified Direct Retrieval — M2.4
+
+On **2026-12-05**, `retrieveDirect` streamed all three monthly files from the
+official URLs into an empty disposable bucket. It ran from a copy of the module
+without `target/` and with no `data/` directory in it or its parents. Each object
+matched its pinned size and SHA-256 before commit. Spark then fully decoded
+**4,090,836**, **3,837,248**, and **3,530,109** rows through S3A, with the pinned
+schemas. No reference file is part of this command.
+
+The [trip pins](../exo1_data_retrieval/src/main/resources/tlc-trip-pins.json) were
+generated from the accepted M2.2 sidecars. Their sizes, SHA-256 values, and row
+counts equal the values recorded above. They identify bytes this project already
+decoded and are not checksums published or authenticated by TLC. On 2026-12-05,
+TLC still served the pinned bytes for all three months.
+
+For the next runs, a hosts file passed with `-Djdk.net.hosts.file` made the TLC
+host unreachable for the JVM only. A control month in a second empty bucket
+failed with no object, which showed the block was effective. With the block, a rerun on the first
+bucket reused all three objects and added one receipt. The same block applied to a
+default run against `nyc-taxi`, which reused the three M2.3 objects. A run through
+`spark-submit` in client mode inside the Compose network downloaded all three
+months into another empty bucket. Executors on both workers read `s3a://` byte
+ranges of the objects. A second cluster run reused the `nyc-taxi` objects.
+
+The two receipts added to `nyc-taxi` are:
+
+```text
+s3a://nyc-taxi/nyc_metadata/tlc/direct-runs/20261205T214723Z-e23f1287-64ae-446e-b0a1-de07445b5371.json
+s3a://nyc-taxi/nyc_metadata/tlc/direct-runs/20261205T215750Z-ca5af835-b01c-4c90-8b69-5100782f3c40.json
+```
+
+The first came from the host run and records the endpoint `http://localhost:9000`.
+The second came from the cluster run and records `http://rustfs:9000`. Both mark
+every month as `reused` and carry no final URL or retrieval time.
+
+An independent Python reader using boto3 listed keys, sizes, ETags, and
+last-modified values, recomputed SHA-256 from full downloads, and listed pending
+multipart uploads. Each `nyc-taxi` run changed the listing by one new receipt
+only. The bucket now holds its 11 M2.3 objects and these 2 receipts, with no
+pending multipart upload. Every disposable bucket was deleted after its listing
+and receipts were saved.
+
+Direct uploads use 8 MiB parts, so their ETags end with `-9`, `-8`, and `-8`. The
+M2.3 objects with the same bytes show `-2` for May and single-part ETags for June
+and July. An ETag therefore does not identify the content here. Both commands
+compare SHA-256 instead.
+
+All **68 ordinary Scala tests** and all **8 explicit RustFS integration tests**
+passed, 3 for publication and 5 for direct retrieval. An interrupted transfer
+exited with status 130 and left no object or pending multipart upload, and a
+normal rerun then completed the month.
+
+The verified platform was **macOS 26.5 ARM64** with host **JDK 21.0.6** and
+**JDK 21.0.11** in the Spark containers. It used **Scala 2.13.18**, **sbt 2.0.9**,
+**Spark 4.2.0**, **Hadoop S3A 3.5.0**, **AWS SDK 2.35.4**, and **Docker Engine
+29.7.2**. The RustFS container reports **1.0.0**, Linux x86-64, commit
+`d47f54bfb2f39f48bd1adda334bd27e151fe85b8`. Other platforms and storage
+implementations were not tested. See the
+[direct retrieval guide](../exo1_data_retrieval/docs/direct-retrieval.md) for
+commands, interruption behavior, and the cluster profile.
 
 ## Yellow-Taxi Dictionary
 

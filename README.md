@@ -8,15 +8,17 @@ a dashboard, and a fare prediction service.
 
 The repository contains exercise scaffolding, a pinned Scala toolchain with
 local Spark smoke tests, a verified Docker Compose stack for RustFS,
-PostgreSQL, and a Spark cluster, and local retrieval and RustFS publication for exercise 1.
+PostgreSQL, and a Spark cluster, and both retrieval modes of exercise 1.
 The remaining application code and the end-to-end pipeline are not implemented
 yet. Independent UV projects provide pinned Python development
 tools and a verified Marimo smoke notebook. M1.1 development toolchain checks and
 M1.3 infrastructure checks are complete. M2.1 source identification is complete,
 and M2.2 stages and fully verifies the three monthly trip files locally. M2.3
 publishes the trip files, dictionary, zone lookup, and provenance to RustFS,
-with remote checksum checks and full Spark reads. M2.4 direct retrieval is ready
-to start.
+with remote checksum checks and full Spark reads. M2.4 streams the trip files
+from TLC straight into RustFS and checks them against pinned checksums and
+schemas, on the host or through `spark-submit` on the Spark cluster. M2 is
+complete. M3.1 and M4.1 are ready to start.
 
 ## Project Structure
 
@@ -27,7 +29,7 @@ See the [assignment specification](docs/instructions/instructions.pdf) and
 
 ## Architecture
 
-[![Pipeline architecture showing verified trip, reference, and provenance publication into RustFS, one Spark ingestion job with cleaned Parquet and PostgreSQL branches, the dashboard, and fare prediction.](docs/diagrams/architecture.svg)](docs/architecture.md)
+[![Pipeline architecture showing trip files reaching RustFS through verified local staging and verified direct retrieval, reference and provenance publication, one Spark ingestion job with cleaned Parquet and PostgreSQL branches, the dashboard, and fare prediction.](docs/diagrams/architecture.svg)](docs/architecture.md)
 
 See the [architecture document](docs/architecture.md) for component responsibilities,
 interfaces, configuration, and design decisions.
@@ -139,9 +141,21 @@ Matching remote objects are verified and reused. Conflicting objects are never
 overwritten. See the [publication guide](exo1_data_retrieval/docs/publication.md)
 for configuration, provenance, recovery, and RustFS integration tests.
 
+Direct retrieval needs neither `data/raw/` nor local metadata. With RustFS
+running, stream the three trip files from TLC into the bucket from inside
+`exo1_data_retrieval`:
+
+```bash
+sbt --batch 'retrieveDirect; shutdown'
+```
+
+Existing objects are checked against the committed pins and reused without a TLC
+request. See the [direct retrieval guide](exo1_data_retrieval/docs/direct-retrieval.md)
+for settings, receipts, recovery, and the cluster profile.
+
 ## Roadmap
 
-[![Project roadmap showing eight milestones, parallel dashboard and prediction branches, optional extensions, and transversal activities. A red dot marks M2 Data Retrieval as the current stage.](docs/diagrams/roadmap.svg)](docs/roadmap.md)
+[![Project roadmap showing eight milestones, parallel dashboard and prediction branches, optional extensions, and transversal activities. A red dot marks M3 Validation and Cleaning as the current stage.](docs/diagrams/roadmap.svg)](docs/roadmap.md)
 
 See the [detailed roadmap](docs/roadmap.md) for the task Gantt, prerequisites, and expected outputs.
 

@@ -129,9 +129,11 @@ filenames, URLs, sizes, hashes, and dictionary revision.
     backoff. Each operation has a five-minute deadline, including streamed bodies,
     and a 30-second connection timeout. Nested SDK and S3A retries are disabled.
     A lost write response is reconciled by checking the destination before retrying.
-- Handled failures and interruption abort incomplete streams. A forced process
-    kill can leave an incomplete multipart upload. Inspect and remove only that
-    abandoned upload when no writer is active. There is no bucket-wide automatic purge.
+- Handled failures and thread interruption abort incomplete streams. An
+    interrupted operation gets up to five seconds to finish its abort. `upload` installs no
+    Ctrl-C handler, so Ctrl-C or a forced process kill can leave an incomplete
+    multipart upload. Inspect and remove only that abandoned upload when no writer
+    is active. There is no bucket-wide automatic purge.
 - Item failures allow later independent files to proceed. Authentication failure
     and interruption stop the run. Local files and accepted objects are retained.
 
@@ -153,7 +155,7 @@ sbt --batch 'testFull; shutdown'
 With RustFS running, explicitly invoke the integration suite:
 
 ```bash
-sbt --batch 'testOnly nyctaxi.publication.RustFsUploadIntegrationSpec; shutdown'
+sbt --batch 'testOnly nyctaxi.shared.RustFsUploadIntegrationSpec; shutdown'
 ```
 
 It is excluded from ordinary discovery. It creates unique `m23-test-*` buckets
@@ -172,6 +174,12 @@ On **23 September 2026**, after publication was split into named steps and share
 helpers moved to the `nyctaxi.shared` and `nyctaxi.contract` packages, all
 **39 ordinary tests** and all **3 RustFS integration tests** passed with JDK 21.0.12.
 Object keys, sidecars, and the receipt format are unchanged.
+
+On **5 December 2026**, after the storage, HTTP, and Spark verifier classes moved
+to `nyctaxi.shared` for M2.4, all **68 ordinary tests** and all **3 RustFS
+integration tests** of this suite passed with JDK 21.0.6. The suite now lives in
+`nyctaxi.shared`. Object keys, sidecars, receipt format version 1, and the
+disk-buffered S3A settings are unchanged. No real `upload` run was repeated.
 
 Tested: macOS 26.5 ARM64, JDK 21.0.12, Scala 2.13.18, sbt 2.0.9, Spark 4.2.0,
 Hadoop S3A 3.5.0, AWS SDK 2.35.4, and RustFS 1.0.0 in a Linux x86-64 container.

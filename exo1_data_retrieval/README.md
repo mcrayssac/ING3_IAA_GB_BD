@@ -3,8 +3,9 @@
 M2.2 retrieves the original yellow-taxi Parquet files for May–July 2026 into
 repository-root `data/raw/`. HTTP transfer, provenance storage, and local Spark
 verification have separate responsibilities. No Docker services are needed.
-[RustFS publication](docs/publication.md) is implemented in M2.3. Direct retrieval
-into RustFS remains M2.4 work.
+[RustFS publication](docs/publication.md) is implemented in M2.3. M2.4 adds
+[direct retrieval](docs/direct-retrieval.md), which streams the same files from
+TLC into RustFS without local staging.
 
 ## Workflow
 
@@ -154,6 +155,21 @@ Raw files, sidecars, history, and temporary files under `data/raw/` are ignored.
 They are not included in a clone. The [source catalog](../docs/data-sources.md)
 records the project's accepted download evidence for collaborators.
 
+## Direct Retrieval into RustFS
+
+The `retrieveDirect` command streams the three monthly files from TLC into the
+RustFS bucket. It neither reads nor writes `data/raw/`, so it also runs from a
+fresh clone. Objects already in the bucket are checked against pinned checksums
+and schemas and reused without a TLC request. With the project's RustFS service
+running, run inside this module:
+
+```bash
+sbt --batch 'retrieveDirect; shutdown'
+```
+
+See the [direct retrieval guide](docs/direct-retrieval.md) for settings, pins,
+receipts, recovery, and the cluster profile.
+
 ## Tests
 
 Inside this module:
@@ -187,3 +203,10 @@ with JDK 21.0.12. A normal `retrieve` run then reused and fully reread all three
 monthly files (11,458,193 rows) with `local[*]`, leaving data and sidecar bytes and
 modification times unchanged. See the [publication guide](docs/publication.md#tests-and-verified-platform)
 for the publication side of the same refactor.
+
+On **5 December 2026**, after the HTTP client and the RustFS storage code moved to
+`nyctaxi.shared` for M2.4, the module has **68 ordinary tests**, and all passed
+with JDK 21.0.6. The `HttpDownload` tests now live in that package. They also
+cover the streaming download used by `retrieveDirect`. No real `retrieve` run was
+repeated. See the [direct retrieval guide](docs/direct-retrieval.md#tests-and-verified-platform)
+for the M2.4 checks.
