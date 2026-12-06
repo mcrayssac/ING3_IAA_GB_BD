@@ -71,7 +71,8 @@ which fields actually contain null values.
 May has no `request_source` column. June and July share the same schema and add
 that column after the 20 common fields. The files use `Airport_fee`, whereas
 the dictionary summary below uses `airport_fee`. No column was renamed or
-added to harmonize these differences. Their treatment belongs to M3.1.
+added to harmonize these differences. The
+[cleaned data contract](cleaned-data-contract.md#published-row) defines their treatment.
 
 Verification used Spark **4.2.0** with `local[2]`, Scala **2.13.18**, JDK
 **21.0.12**, and sbt **2.0.9** on macOS ARM64. Every column of every row was
@@ -247,7 +248,7 @@ commands, interruption behavior, and the cluster profile.
 The one-page PDF opens and identifies itself as the yellow-taxi dictionary.
 Use its printed revision above, rather than its PDF creation timestamp.
 The following is a navigation summary of its field meanings. The original PDF
-is the reference for M3.1, which defines the actual cleaning contract.
+is the reference for the [cleaned data contract](cleaned-data-contract.md).
 
 | Fields | Meaning |
 |---|---|
@@ -278,7 +279,8 @@ Categorical definitions are in the corresponding rows on page 1:
 - `store_and_fwd_flag`: `Y` = buffered before transmission, `N` = not buffered.
 
 These definitions do not prove which values occur in the selected monthly files.
-The choice of accepted values and handling of missing or invalid data belongs to M3.1.
+The [cleaned data contract](cleaned-data-contract.md#field-rules) defines the accepted
+values and the handling of missing or invalid data.
 
 ## Taxi-Zone Lookup
 
@@ -288,8 +290,9 @@ The staged file parses into **265 rows**, with **265 unique, nonempty
 
 `PULocationID` and `DOLocationID` each reference `LocationID`, using separate
 pickup and drop-off joins. `Borough` and `Zone` describe the location, while
-`service_zone` records its service-area category. Join and missing-key policies
-remain part of M3.1 and M4.1.
+`service_zone` records its service-area category. The
+[cleaned data contract](cleaned-data-contract.md#codes-and-zones) defines how missing
+and unmatched keys are handled. Warehouse join policies remain part of M4.1.
 
 Preserve these special rows exactly as supplied:
 

@@ -43,9 +43,9 @@
     {
       "id": "rustfs-lake",
       "type": "rectangle",
-      "x": 465,
+      "x": 15,
       "y": 350,
-      "width": 820,
+      "width": 1270,
       "height": 185,
       "angle": 0,
       "strokeColor": "#495057",
@@ -62,11 +62,11 @@
         "type": 3
       },
       "seed": 1731695924,
-      "version": 2,
-      "versionNonce": 753666044,
+      "version": 3,
+      "versionNonce": 26367330,
       "isDeleted": false,
       "boundElements": null,
-      "updated": 1789900000000,
+      "updated": 1796576322003,
       "link": null,
       "locked": false
     },
@@ -516,6 +516,82 @@
       "lineHeight": 1.25
     },
     {
+      "id": "nyc-quarantine",
+      "type": "rectangle",
+      "x": 40,
+      "y": 400,
+      "width": 320,
+      "height": 110,
+      "angle": 0,
+      "strokeColor": "#5f3dc4",
+      "backgroundColor": "#d0bfff",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "index": "aCV",
+      "roundness": {
+        "type": 3
+      },
+      "seed": 1008411488,
+      "version": 1,
+      "versionNonce": 241374707,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "nyc-quarantine-label",
+          "type": "text"
+        },
+        {
+          "id": "a-exo2-quarantine",
+          "type": "arrow"
+        }
+      ],
+      "updated": 1796576322003,
+      "link": null,
+      "locked": false
+    },
+    {
+      "id": "nyc-quarantine-label",
+      "type": "text",
+      "x": 64.43,
+      "y": 430,
+      "width": 271.14,
+      "height": 50,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "index": "aCl",
+      "roundness": null,
+      "seed": 1640627848,
+      "version": 1,
+      "versionNonce": 843611814,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1796576322003,
+      "link": null,
+      "locked": false,
+      "text": "nyc_quarantine/\nRejected rows with reasons",
+      "fontSize": 20,
+      "fontFamily": 1,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "nyc-quarantine",
+      "originalText": "nyc_quarantine/\nRejected rows with reasons",
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
       "id": "spark",
       "type": "rectangle",
       "x": 40,
@@ -613,8 +689,8 @@
         "type": 3
       },
       "seed": 8148738,
-      "version": 2,
-      "versionNonce": 77960040,
+      "version": 3,
+      "versionNonce": 2040683902,
       "isDeleted": false,
       "boundElements": [
         {
@@ -636,9 +712,13 @@
         {
           "id": "a-exo2-pg",
           "type": "arrow"
+        },
+        {
+          "id": "a-exo2-quarantine",
+          "type": "arrow"
         }
       ],
-      "updated": 1789900000000,
+      "updated": 1796576322003,
       "link": null,
       "locked": false
     },
@@ -1636,6 +1716,100 @@
       "verticalAlign": "middle",
       "containerId": "a-exo2-clean",
       "originalText": "branch 1: Parquet",
+      "autoResize": true,
+      "lineHeight": 1.25
+    },
+    {
+      "id": "a-exo2-quarantine",
+      "type": "arrow",
+      "x": 523.140268193479,
+      "y": 617.1129216630873,
+      "width": 189.88053638695794,
+      "height": 104.22584332617453,
+      "angle": 0,
+      "strokeColor": "#495057",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "index": "acV",
+      "roundness": null,
+      "seed": 302484308,
+      "version": 1,
+      "versionNonce": 1468587353,
+      "isDeleted": false,
+      "boundElements": [
+        {
+          "id": "a-exo2-quarantine-label",
+          "type": "text"
+        }
+      ],
+      "updated": 1796576322003,
+      "link": null,
+      "locked": false,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          -189.88053638695794,
+          -104.22584332617453
+        ]
+      ],
+      "lastCommittedPoint": null,
+      "startBinding": {
+        "elementId": "exo2",
+        "focus": 0,
+        "gap": 6
+      },
+      "endBinding": {
+        "elementId": "nyc-quarantine",
+        "focus": 0,
+        "gap": 6
+      },
+      "startArrowhead": null,
+      "endArrowhead": "arrow",
+      "elbowed": false
+    },
+    {
+      "id": "a-exo2-quarantine-label",
+      "type": "text",
+      "x": 364.83000000000004,
+      "y": 555,
+      "width": 106.74,
+      "height": 20,
+      "angle": 0,
+      "strokeColor": "#1e1e1e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 1,
+      "opacity": 100,
+      "groupIds": [],
+      "frameId": null,
+      "index": "acl",
+      "roundness": null,
+      "seed": 92917778,
+      "version": 1,
+      "versionNonce": 297836501,
+      "isDeleted": false,
+      "boundElements": null,
+      "updated": 1796576322003,
+      "link": null,
+      "locked": false,
+      "text": "rejected rows",
+      "fontSize": 16,
+      "fontFamily": 1,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "containerId": "a-exo2-quarantine",
+      "originalText": "rejected rows",
       "autoResize": true,
       "lineHeight": 1.25
     },

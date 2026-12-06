@@ -1,6 +1,6 @@
 # Project Roadmap
 
-[![Detailed project Gantt showing 26 tasks across M1–M8 and illustrative dependency steps 00–10. As of 5 December 2026, M3.1 and M4.1 are ready to start, and milestones M1 and M2 with tasks M1.1 to M1.3 and M2.1 to M2.4 are complete. Optional extensions and three transversal activities remain on the roadmap.](diagrams/roadmap-gantt.svg)](diagrams/roadmap-gantt.svg)
+[![Detailed project Gantt showing 26 tasks across M1–M8 and illustrative dependency steps 00–10. As of 6 December 2026, M3.2, M4.1, and M6.1 are ready to start, and milestones M1 and M2 with tasks M1.1 to M1.3 and M2.1 to M2.4 are complete, as is task M3.1. Optional extensions and three transversal activities remain on the roadmap.](diagrams/roadmap-gantt.svg)](diagrams/roadmap-gantt.svg)
 
 [Editable Excalidraw source](diagrams/roadmap-gantt.excalidraw).
 
@@ -14,12 +14,12 @@ Build a reproducible pipeline using yellow taxi records for **May, June, and Jul
 
 The tasks below provide a basis for allocation between both collaborators. Each task has a stable ID, an expected output, and explicit prerequisites. A prerequisite's accepted output must be available before the dependent task can be completed. Planned dates, effort estimates, and owners remain unset.
 
-As of **5 December 2026**, **M1 and M2 are complete**. M2 covers source
+As of **6 December 2026**, **M1, M2, and task M3.1 are complete**. M2 covers source
 identification, local retrieval, RustFS publication, and direct retrieval.
-**M3.1 and M4.1 are ready to start** because their prerequisites are complete.
-Ready does not mean implementation has begun. Completion and readiness labels in the Gantt
-record this status without changing its dependency steps. Other tasks remain
-uncompleted.
+M3.1 defines the cleaned data contract. **M3.2, M4.1, and M6.1 are ready to start**
+because their prerequisites are complete. Ready does not mean implementation has
+begun. Completion and readiness labels in the Gantt record this status without
+changing its dependency steps. Other tasks remain uncompleted.
 
 ## Milestones
 
@@ -121,9 +121,9 @@ decoded the objects through S3A.
 
 All **68 ordinary tests** and all **8 explicit RustFS tests** passed. The
 [source catalog](data-sources.md#verified-direct-retrieval--m24) records receipt
-keys, versions, and limitations. M3.2 still requires the M3.1 data contract. All
-local staging files remain ignored by Git. Other operating systems have not been
-tested.
+keys, versions, and limitations. M3.2 also depended on the M3.1 data contract,
+which was accepted on **6 December 2026**. All local staging files remain ignored
+by Git. Other operating systems have not been tested.
 
 ### M3. Data Validation and Cleaning — Exercise 2, Branch 1
 
@@ -133,7 +133,12 @@ tested.
 | M3.2 | Implement shared validation and cleaning in Spark | M3.1, M2.3 |
 | M3.3 | Publish cleaned historical Parquet files for prediction | M3.2 |
 
-**M3.1 is ready to start**. M3.1 and M3.2 establish validation shared by both ingestion branches. M3.3 writes the cleaned historical files to RustFS for branch 1.
+**M3.1 is complete.** Version 1 of the [cleaned data contract](cleaned-data-contract.md)
+was accepted on **6 December 2026**. It defines the published row, field rules,
+quality flags, row outcome, and quarantine, with a measured baseline from a full
+read-only profile of the **11,458,193 rows**. No Spark validation has run yet.
+
+**M3.2 is ready to start**. M3.1 and M3.2 establish validation shared by both ingestion branches. M3.3 writes the cleaned historical files to RustFS for branch 1.
 
 ### M4. Warehouse and SQL Analytics — Exercises 3 and 2, Branch 2
 
@@ -162,7 +167,7 @@ tested.
 | M6.2 | Train a baseline, compare models, and record evaluation results | M6.1, M3.3 |
 | M6.3 | Deliver inference scripts and saved model artifacts | M6.2 |
 
-Training and inference use Python scripts. The prediction target is the price paid, with features available at inference time.
+**M6.1 is ready to start**. Training and inference use Python scripts. The prediction target is the price paid, with features available at inference time.
 
 ### M7. Optional Extensions
 

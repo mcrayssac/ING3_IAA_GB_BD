@@ -5,7 +5,7 @@ and the interfaces between components. It is the output of roadmap task M1.2.
 Later tasks fill in the details of each interface. The owner task of each interface is
 named in the [interface table](#interfaces).
 
-[![Architecture diagram. exo1 brings TLC Parquet into nyc_raw in the RustFS bucket nyc-taxi through verified local staging or verified direct retrieval. It publishes reference snapshots into nyc_reference, and provenance and run receipts into nyc_metadata. The exo2 Spark job validates once and feeds cleaned Parquet and PostgreSQL branches. The dashboard reads the warehouse, while prediction trains on cleaned files and saves a model artifact.](diagrams/architecture.svg)](diagrams/architecture.svg)
+[![Architecture diagram. exo1 brings TLC Parquet into nyc_raw in the RustFS bucket nyc-taxi through verified local staging or verified direct retrieval. It publishes reference snapshots into nyc_reference, and provenance and run receipts into nyc_metadata. The exo2 Spark job validates once, sends rejected rows to nyc_quarantine, and feeds cleaned Parquet and PostgreSQL branches. The dashboard reads the warehouse, while prediction trains on cleaned files and saves a model artifact.](diagrams/architecture.svg)](diagrams/architecture.svg)
 
 [Editable Excalidraw source](diagrams/architecture.excalidraw).
 
@@ -16,7 +16,8 @@ named in the [interface table](#interfaces).
    - **Direct:** the files are downloaded straight into `nyc_raw/`.
    - **Local staging:** the files are downloaded to local `data/raw`, then uploaded to `nyc_raw/`.
 2. `exo2_data_ingestion` runs as one Spark job. It reads `nyc_raw/` and validates the records
-   once against the TLC data dictionary.
+   once against the TLC data dictionary. Rejected rows go to `nyc_quarantine/` with their
+   reasons and reach neither branch.
 3. Branch 1 of the job writes the validated data as cleaned Parquet to `nyc_cleaned/`.
 4. Branch 2 of the job transforms the same validated data in memory and writes it to the
    PostgreSQL warehouse through JDBC.
@@ -42,7 +43,7 @@ exo2 branch 2 -> exo4 dashboard
 |---|---|---|---|---|
 | TLC trip record data | External source of monthly trip files, data dictionary, and zone lookup | Controlled by the project | HTTPS download | M2.1 |
 | `exo1_data_retrieval` | Retrieve the selected months and store them unchanged in `nyc_raw/` | Validation, cleaning, schema changes | Scala, Hadoop S3A | M2.2–M2.4 |
-| RustFS | Data lake storing raw files, cleaned files, and reference snapshots | Business logic | S3-compatible object storage | M1.3 |
+| RustFS | Data lake storing raw files, cleaned files, quarantined rows, and reference snapshots | Business logic | S3-compatible object storage | M1.3 |
 | Spark cluster | Execute the Spark jobs in the cluster profile | Storage | Spark 4.2.0, one master, two workers | M1.3 |
 | `exo2_data_ingestion` | Validate raw data once, then run branch 1 and branch 2 in one job | Creating warehouse tables | Scala, Spark SQL, JDBC | M3.2, M3.3, M4.3 |
 | `exo3_sql_olap` | Define the dimensional model, its tables, constraints, reference data, and analytical queries | Loading trip data | PostgreSQL SQL | M4.1, M4.2, M4.4 |
@@ -61,7 +62,7 @@ this table accurate. Consumers depend only on what the interface states.
 | I2 | `exo1` to local disk | Repository-root `data/raw/`, overridable through `RAW_DIR`. Original filenames and bytes, with adjacent version 1 JSON provenance sidecars recording URLs, timestamps, size, SHA-256, schemas, row count, and verification runtimes. Downloads are promoted after a complete local Spark read. Normal reruns verify and reuse matching pairs, while explicit refresh replaces them and retains previous metadata. All staging artifacts are ignored by Git. See the [retrieval workflow](../exo1_data_retrieval/README.md). | M2.2 |
 | I3 | `exo1` to RustFS | Bucket `nyc-taxi`. Trip files at `s3a://nyc-taxi/nyc_raw/yellow_tripdata_YYYY-MM.parquet`, with the same keys and original bytes from both retrieval modes. Conditional creation prevents overwrites. Every created or reused object requires a remote SHA-256 read and complete Spark decoding. Local staging compares them with local provenance. Direct retrieval compares them with the committed [trip pins](../exo1_data_retrieval/src/main/resources/tlc-trip-pins.json). Versioned provenance and successful-run receipts live under `nyc_metadata/tlc/`, with direct-run receipts under `nyc_metadata/tlc/direct-runs/`. Later stages must not modify accepted objects. | M2.3, M2.4 |
 | I4 | RustFS to `exo2` | `exo2` reads the `nyc_raw/` objects of the requested months. | M3.2 |
-| I5 | `exo2` branch 1 to RustFS | Cleaned Parquet dataset at `s3a://nyc-taxi/nyc_cleaned/yellow_tripdata/`. Column names, types, and validation rules form the cleaned data contract. | M3.1 (contract), M3.3 (output) |
+| I5 | `exo2` branch 1 to RustFS | Cleaned Parquet dataset at `s3a://nyc-taxi/nyc_cleaned/yellow_tripdata/`, partitioned by `source_month=YYYY-MM`. The [cleaned data contract](cleaned-data-contract.md) defines column names, types, validation rules, and quality flags. Rejected rows stay outside both branch outputs, at `s3a://nyc-taxi/nyc_quarantine/yellow_tripdata/` with the same partitioning. | M3.1 (contract), M3.3 (output) |
 | I6 | `exo3` to PostgreSQL | Database `nyc_taxi`, schema `dw`. Scripts `exo3_sql_olap/creation.sql` then `exo3_sql_olap/insertion.sql`. Tables and constraints follow the model chosen in M4.1. | M4.2 |
 | I7 | `exo2` branch 2 to PostgreSQL | JDBC writes into the existing `dw` tables only. Branch 2 never creates or alters tables. | M4.3 |
 | I8 | PostgreSQL to `exo4` | Read-only access to `dw` with the connection settings below. Analytical queries are stored in `exo3_sql_olap/`. | M5.2 (connection), M4.4 (queries) |
@@ -150,7 +151,7 @@ M2.4 and the full reproduction in M8.1. Each owner task implements them, and M8.
 
 | ID | Decision | Rationale |
 |---|---|---|
-| D1 | The assignment's `nyc_raw` folder is the `nyc_raw/` prefix of the bucket `nyc-taxi`, which also holds `nyc_cleaned/` | S3 storage has no real folders, only key prefixes inside a bucket, and S3 bucket names cannot contain `_`. |
+| D1 | The assignment's `nyc_raw` folder is the `nyc_raw/` prefix of the bucket `nyc-taxi`, which also holds `nyc_cleaned/` and `nyc_quarantine/` | S3 storage has no real folders, only key prefixes inside a bucket, and S3 bucket names cannot contain `_`. |
 | D2 | Raw objects are unchanged copies of the source | Later stages can be rebuilt from the lake without downloading again. |
 | D3 | One Spark job validates once and feeds both branches | The assignment requires a single branching job, and both branches must share the same validated data. |
 | D4 | Warehouse tables are created only by the `exo3` SQL scripts | The assignment requires the tables from Exercise 3 to exist before branch 2 runs. |
@@ -166,7 +167,6 @@ M2.4 and the full reproduction in M8.1. Each owner task implements them, and M8.
 These points belong to later tasks and are not resolved here.
 
 - **M3.2** and **M4.3** define how `exo2` and its JDBC driver run in the cluster profile.
-- **M3.1** defines the cleaned data contract, including partitioning, time handling, and whether rejected records are kept.
 - **M4.1** chooses a star, snowflake, or constellation model and justifies it in the report.
 - **M4.3** defines how a month is reloaded in the warehouse without duplicates.
 - **M5.1** chooses where the Marimo notebooks are stored.
