@@ -4,7 +4,7 @@ import java.net.URI
 import java.nio.file.Files
 import nyctaxi.contract.{Month, StorageLayout}
 import nyctaxi.shared.{
-    Interrupts, ItemResult, ParquetVerifier, Provenance, ProvenanceFiles, RawDirLock,
+    HttpDownload, Interrupts, ItemResult, ParquetVerifier, Provenance, ProvenanceFiles, RawDirLock,
     RuntimeVersions, SparkParquetVerifier
 }
 import scala.util.control.NonFatal

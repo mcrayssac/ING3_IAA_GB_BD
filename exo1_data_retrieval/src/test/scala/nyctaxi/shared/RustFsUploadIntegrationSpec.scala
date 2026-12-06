@@ -1,60 +1,23 @@
-package nyctaxi.publication
+package nyctaxi.shared
 
 import java.nio.file.Files
-import java.util.UUID
 import nyctaxi.contract.StorageKey
-import nyctaxi.shared.Fixtures
 import org.apache.hadoop.fs.{Path => HadoopPath}
 import org.apache.parquet.hadoop.ParquetFileReader
 import org.apache.parquet.hadoop.util.HadoopInputFile
 import org.scalatest.DoNotDiscover
 import org.scalatest.funsuite.AnyFunSuite
-import software.amazon.awssdk.auth.credentials.{AwsBasicCredentials, StaticCredentialsProvider}
-import software.amazon.awssdk.regions.Region
-import software.amazon.awssdk.services.s3.{S3Client, S3Configuration}
-import software.amazon.awssdk.services.s3.model._
-import scala.jdk.CollectionConverters._
+import software.amazon.awssdk.services.s3.S3Client
+import software.amazon.awssdk.services.s3.model.ListMultipartUploadsRequest
 import scala.util.Using
 
 /** Explicit testOnly invocation is required. Every object belongs to a unique disposable bucket. */
 @DoNotDiscover
 class RustFsUploadIntegrationSpec extends AnyFunSuite {
-    private def fixture(action: (UploadConfig, S3aObjectStore, S3Client) => Unit): Unit =
-        Fixtures.directory { root =>
-            val bucket = "m23-test-" + UUID.randomUUID().toString
-            val config = UploadConfig.parse(
-                Array.empty,
-                sys.env ++ Map("S3_BUCKET" -> bucket, "SPARK_MASTER" -> "local[2]"),
-                root = root
-            )
-            val client = S3Client.builder().endpointOverride(config.endpoint).region(Region.US_EAST_1)
-                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(
-                    config.accessKey,
-                    config.secretKey
-                )))
-                .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build()).build()
-            val store = new S3aObjectStore(config)
-            try { store.ensureBucket(); action(config, store, client) }
-            finally {
-                store.close()
-                try {
-                    // Never run a broad purge against nyc-taxi or a caller-supplied bucket.
-                    val uploads = client.listMultipartUploads(
-                        ListMultipartUploadsRequest.builder().bucket(bucket).build()
-                    )
-                    uploads.uploads().asScala.foreach(upload =>
-                        client.abortMultipartUpload(AbortMultipartUploadRequest.builder()
-                            .bucket(bucket).key(upload.key()).uploadId(upload.uploadId()).build())
-                    )
-                    client.listObjectsV2Paginator(ListObjectsV2Request.builder().bucket(bucket).build())
-                        .contents().asScala
-                        .foreach(obj =>
-                            client.deleteObject(
-                                DeleteObjectRequest.builder().bucket(bucket).key(obj.key()).build()
-                            )
-                        )
-                    client.deleteBucket(DeleteBucketRequest.builder().bucket(bucket).build())
-                } finally client.close()
+    private def fixture(action: (StorageSettings, S3aObjectStore, S3Client) => Unit): Unit =
+        DisposableBucket("m23-test-") { (config, client) =>
+            Using.resource(new S3aObjectStore(config)) { store =>
+                store.ensureBucket(); action(config, store, client)
             }
         }
 
@@ -105,10 +68,10 @@ class RustFsUploadIntegrationSpec extends AnyFunSuite {
     test(
         "remote Parquet decoding verifies all columns and rejects corrupt column bytes with a readable footer"
     ) {
-        val (bytes, expected) = PublicationFixtures.parquet()
+        val (bytes, expected) = StorageFixtures.parquet()
         fixture { (config, store, _) =>
             val publisher = new ObjectPublisher(store, new StorageOperations())
-            val verifier = new SparkRemoteVerifier(config)
+            val verifier = new SparkRemoteVerifier("local[2]", config)
             try {
                 publisher.publish(StorageKey("good.parquet"), Payload.memory(bytes))
                 val actual = verifier.verify(StorageKey("good.parquet"))

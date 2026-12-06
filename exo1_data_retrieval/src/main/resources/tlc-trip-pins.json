@@ -1,0 +1,410 @@
+{
+    "formatVersion": 1,
+    "months": {
+        "2026-05": {
+            "bytes": 69699174,
+            "sha256": "9aa5a1609e2bf07d9051b7d530de05b1019e12a560ecb2c59c137c8b3a8b6750",
+            "rowCount": 4090836,
+            "parquetSchema": "message schema {\n  optional int32 VendorID;\n  optional int64 tpep_pickup_datetime (TIMESTAMP(MICROS,false));\n  optional int64 tpep_dropoff_datetime (TIMESTAMP(MICROS,false));\n  optional int64 passenger_count;\n  optional double trip_distance;\n  optional int64 RatecodeID;\n  optional binary store_and_fwd_flag (STRING);\n  optional int32 PULocationID;\n  optional int32 DOLocationID;\n  optional int64 payment_type;\n  optional double fare_amount;\n  optional double extra;\n  optional double mta_tax;\n  optional double tip_amount;\n  optional double tolls_amount;\n  optional double improvement_surcharge;\n  optional double total_amount;\n  optional double congestion_surcharge;\n  optional double Airport_fee;\n  optional double cbd_congestion_fee;\n}\n",
+            "sparkSchema": {
+                "type": "struct",
+                "fields": [
+                    {
+                        "name": "VendorID",
+                        "type": "integer",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "tpep_pickup_datetime",
+                        "type": "timestamp_ntz",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "tpep_dropoff_datetime",
+                        "type": "timestamp_ntz",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "passenger_count",
+                        "type": "long",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "trip_distance",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "RatecodeID",
+                        "type": "long",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "store_and_fwd_flag",
+                        "type": "string",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "PULocationID",
+                        "type": "integer",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "DOLocationID",
+                        "type": "integer",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "payment_type",
+                        "type": "long",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "fare_amount",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "extra",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "mta_tax",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "tip_amount",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "tolls_amount",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "improvement_surcharge",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "total_amount",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "congestion_surcharge",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "Airport_fee",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "cbd_congestion_fee",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    }
+                ]
+            }
+        },
+        "2026-06": {
+            "bytes": 65465637,
+            "sha256": "f340c62a18885c56176433c9db28e97d0a8a14e6e49869276ad8afb20ebf088b",
+            "rowCount": 3837248,
+            "parquetSchema": "message schema {\n  optional int32 VendorID;\n  optional int64 tpep_pickup_datetime (TIMESTAMP(MICROS,false));\n  optional int64 tpep_dropoff_datetime (TIMESTAMP(MICROS,false));\n  optional int64 passenger_count;\n  optional double trip_distance;\n  optional int64 RatecodeID;\n  optional binary store_and_fwd_flag (STRING);\n  optional int32 PULocationID;\n  optional int32 DOLocationID;\n  optional int64 payment_type;\n  optional double fare_amount;\n  optional double extra;\n  optional double mta_tax;\n  optional double tip_amount;\n  optional double tolls_amount;\n  optional double improvement_surcharge;\n  optional double total_amount;\n  optional double congestion_surcharge;\n  optional double Airport_fee;\n  optional double cbd_congestion_fee;\n  optional binary request_source (STRING);\n}\n",
+            "sparkSchema": {
+                "type": "struct",
+                "fields": [
+                    {
+                        "name": "VendorID",
+                        "type": "integer",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "tpep_pickup_datetime",
+                        "type": "timestamp_ntz",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "tpep_dropoff_datetime",
+                        "type": "timestamp_ntz",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "passenger_count",
+                        "type": "long",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "trip_distance",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "RatecodeID",
+                        "type": "long",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "store_and_fwd_flag",
+                        "type": "string",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "PULocationID",
+                        "type": "integer",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "DOLocationID",
+                        "type": "integer",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "payment_type",
+                        "type": "long",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "fare_amount",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "extra",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "mta_tax",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "tip_amount",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "tolls_amount",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "improvement_surcharge",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "total_amount",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "congestion_surcharge",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "Airport_fee",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "cbd_congestion_fee",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "request_source",
+                        "type": "string",
+                        "nullable": true,
+                        "metadata": {}
+                    }
+                ]
+            }
+        },
+        "2026-07": {
+            "bytes": 61685033,
+            "sha256": "3260bb629c2f334055f8a566cbb02c15476b15120c45d7ad0aae46fc4bb06612",
+            "rowCount": 3530109,
+            "parquetSchema": "message schema {\n  optional int32 VendorID;\n  optional int64 tpep_pickup_datetime (TIMESTAMP(MICROS,false));\n  optional int64 tpep_dropoff_datetime (TIMESTAMP(MICROS,false));\n  optional int64 passenger_count;\n  optional double trip_distance;\n  optional int64 RatecodeID;\n  optional binary store_and_fwd_flag (STRING);\n  optional int32 PULocationID;\n  optional int32 DOLocationID;\n  optional int64 payment_type;\n  optional double fare_amount;\n  optional double extra;\n  optional double mta_tax;\n  optional double tip_amount;\n  optional double tolls_amount;\n  optional double improvement_surcharge;\n  optional double total_amount;\n  optional double congestion_surcharge;\n  optional double Airport_fee;\n  optional double cbd_congestion_fee;\n  optional binary request_source (STRING);\n}\n",
+            "sparkSchema": {
+                "type": "struct",
+                "fields": [
+                    {
+                        "name": "VendorID",
+                        "type": "integer",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "tpep_pickup_datetime",
+                        "type": "timestamp_ntz",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "tpep_dropoff_datetime",
+                        "type": "timestamp_ntz",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "passenger_count",
+                        "type": "long",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "trip_distance",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "RatecodeID",
+                        "type": "long",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "store_and_fwd_flag",
+                        "type": "string",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "PULocationID",
+                        "type": "integer",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "DOLocationID",
+                        "type": "integer",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "payment_type",
+                        "type": "long",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "fare_amount",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "extra",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "mta_tax",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "tip_amount",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "tolls_amount",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "improvement_surcharge",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "total_amount",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "congestion_surcharge",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "Airport_fee",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "cbd_congestion_fee",
+                        "type": "double",
+                        "nullable": true,
+                        "metadata": {}
+                    },
+                    {
+                        "name": "request_source",
+                        "type": "string",
+                        "nullable": true,
+                        "metadata": {}
+                    }
+                ]
+            }
+        }
+    }
+}

@@ -1,18 +1,16 @@
 package nyctaxi.publication
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import java.io.{IOException, InputStream}
-import java.nio.file.{Files, AccessDeniedException}
-import java.time.Duration
-import java.util.concurrent.{CountDownLatch, TimeUnit, TimeoutException}
-import java.util.concurrent.atomic.AtomicInteger
+import java.io.IOException
+import java.nio.file.Files
 import nyctaxi.contract.{Month, StorageKey, StorageLayout}
-import nyctaxi.shared.{Fixtures, Verification}
+import nyctaxi.shared.{Fixtures, ObjectStore, ObjectWrite, RemoteVerifier, Verification}
 import org.scalatest.BeforeAndAfterAll
 import org.scalatest.funsuite.AnyFunSuite
 
 class PublicationSpec extends AnyFunSuite with BeforeAndAfterAll {
     import PublicationFixtures._
+    import nyctaxi.shared.StorageFixtures._
     private var fixture: (Array[Byte], Verification) = _
     override def beforeAll(): Unit = { super.beforeAll(); fixture = parquet() }
     private def verifier: RemoteVerifier = new RemoteVerifier {
@@ -164,68 +162,6 @@ class PublicationSpec extends AnyFunSuite with BeforeAndAfterAll {
             store.fail = false
             assert(runner(store, inputs).run(config(root)).success && store.writes.count(_ == key) == 1)
         }
-    }
-
-    test("lost commit responses are reconciled from remote bytes before any second write") {
-        val store = new MemoryStore() {
-            override def create(key: StorageKey): ObjectWrite = {
-                val underlying = super.create(key)
-                new ObjectWrite {
-                    override def output = underlying.output
-                    override def abort(): Unit = underlying.abort()
-                    override def commit(): Unit = {
-                        underlying.commit(); throw new IOException("response lost")
-                    }
-                }
-            }
-        }
-        val publisher = new ObjectPublisher(store, new StorageOperations(policy))
-        assert(publisher.publish(StorageKey("object"), Payload.memory(Array[Byte](1, 2))) == "reused")
-        assert(store.writes.toVector == Vector("object"))
-    }
-
-    test("changing input aborts an incomplete stream without committing or retrying") {
-        val store = new MemoryStore()
-        val payload = Payload.memory(Array[Byte](1, 2)).copy(sha256 = "0" * 64)
-        val publisher = new ObjectPublisher(store, new StorageOperations(policy))
-        intercept[IllegalArgumentException](publisher.publish(StorageKey("object"), payload))
-        assert(store.writes.isEmpty && store.aborts == 1)
-    }
-
-    test("transient operations have three attempts while access failures stop immediately") {
-        val operations = new StorageOperations(policy)
-        var attempts = 0
-        intercept[IOException](operations.run { _ =>
-            attempts += 1; throw new IOException("connection lost")
-        })
-        assert(attempts == 3)
-        attempts = 0
-        intercept[StorageAccessFailure](operations.run { _ =>
-            attempts += 1; throw new AccessDeniedException("denied")
-        })
-        assert(attempts == 1)
-    }
-
-    test("stalled response bodies hit a deadline and release resources before retry") {
-        val store = new MemoryStore() {
-            val active = new AtomicInteger()
-            val opened = new AtomicInteger()
-            override def open(key: StorageKey): InputStream = {
-                assert(active.incrementAndGet() == 1)
-                opened.incrementAndGet()
-                new InputStream {
-                    private val closed = new java.util.concurrent.atomic.AtomicBoolean(false)
-                    override def read(): Int = { Thread.sleep(10000); -1 }
-                    override def close(): Unit =
-                        if (closed.compareAndSet(false, true)) active.decrementAndGet()
-                }
-            }
-        }
-        store.entries("object") = Array[Byte](1)
-        val fast = policy.copy(operationTimeout = Duration.ofMillis(80))
-        val publisher = new ObjectPublisher(store, new StorageOperations(fast))
-        intercept[TimeoutException](publisher.publish(StorageKey("object"), Payload.memory(Array[Byte](1))))
-        assert(store.opened.get() == 3 && store.active.get() == 0 && store.writes.isEmpty)
     }
 
     test("interruption stops later items and raw directory locking excludes another writer") {

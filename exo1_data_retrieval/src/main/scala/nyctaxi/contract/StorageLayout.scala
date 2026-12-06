@@ -2,6 +2,9 @@ package nyctaxi.contract
 
 import java.net.URI
 import java.nio.file.Path
+import java.time.{Instant, ZoneOffset}
+import java.time.format.DateTimeFormatter
+import java.util.UUID
 
 /** Object key inside the project bucket, relative to the bucket and never a full URI. */
 final case class StorageKey(value: String) {
@@ -44,6 +47,14 @@ object StorageLayout {
     /** Immutable receipt of one fully verified publication run. */
     def receipt(publicationId: String): StorageKey =
         StorageKey(s"nyc_metadata/tlc/publications/$publicationId.json")
+
+    /** Immutable receipt of one fully verified direct retrieval run. */
+    def directRun(runId: String): StorageKey = StorageKey(s"nyc_metadata/tlc/direct-runs/$runId.json")
+
+    /** Receipt identifier: the UTC completion second, sortable as text, then a random UUID. */
+    def runId(completedAt: Instant): String = runTime.format(completedAt) + "-" + UUID.randomUUID()
+
+    private val runTime = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
 
     /** Local staging path of a reference file below the repository root. */
     def localReference(root: Path, snapshotId: String, filename: String): Path =

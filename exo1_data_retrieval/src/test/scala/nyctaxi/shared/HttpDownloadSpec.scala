@@ -1,10 +1,10 @@
-package nyctaxi.retrieval
+package nyctaxi.shared
 
+import java.io.IOException
 import java.nio.file.Files
 import java.time.Duration
 import java.util.concurrent.{CountDownLatch, TimeUnit, TimeoutException}
 import java.util.concurrent.atomic.AtomicReference
-import nyctaxi.shared.{Digest, Fixtures}
 import org.scalatest.funsuite.AnyFunSuite
 import scala.util.Using
 
@@ -159,6 +159,92 @@ class HttpDownloadSpec extends AnyFunSuite {
                     assert(!worker.isAlive && failure.get().isInstanceOf[InterruptedException])
                     assert(requests.get() == 1 && Fixtures.children(dir).isEmpty)
                 }
+            }
+        }
+    }
+
+    test("open streams an accepted body with the fetch headers and records the final URL") {
+        val headers = new AtomicReference[String]()
+        Fixtures.server { (exchange, _) =>
+            if (exchange.getRequestURI.getPath == "/redirect") {
+                exchange.getResponseHeaders.add("Location", "/file")
+                exchange.sendResponseHeaders(302, -1)
+            } else {
+                val sent = exchange.getRequestHeaders
+                headers.set(sent.getFirst("Accept-Encoding") + "|" + sent.getFirst("User-Agent"))
+                Fixtures.respond(exchange, 200, body)
+            }
+        } { (base, requests) =>
+            Using.resource(new HttpDownload(fast)) { client =>
+                val opened = client.open(base.resolve("redirect"))
+                val received = Using.resource(opened.body)(_.readAllBytes())
+                assert(received.sameElements(body) && opened.contentLength.contains(body.length.toLong))
+                assert(opened.finalUrl == base.resolve("file").toString && requests.get() == 2)
+                assert(headers.get() == "identity|nyc-taxi-retrieval/0.1")
+            }
+        }
+    }
+
+    test("open reports non-200 statuses as fetch does, with a single request") {
+        for (status <- Vector(404, 503))
+            Fixtures.server((exchange, _) => Fixtures.respond(exchange, status, body)) { (base, requests) =>
+                Using.resource(new HttpDownload(fast)) { client =>
+                    assert(intercept[IOException](client.open(base)).getMessage == s"HTTP $status")
+                    assert(requests.get() == 1)
+                }
+            }
+    }
+
+    test("open rejects a compressed body before returning a stream") {
+        Fixtures.server { (exchange, _) =>
+            exchange.getResponseHeaders.add("Content-Encoding", "gzip")
+            Fixtures.respond(exchange, 200, body)
+        } { (base, _) =>
+            Using.resource(new HttpDownload(fast)) { client =>
+                val error = intercept[IOException](client.open(base))
+                assert(error.getMessage == "Unexpected Content-Encoding: gzip")
+            }
+        }
+    }
+
+    test("a streamed body shorter than its Content-Length fails instead of ending cleanly") {
+        Fixtures.server { (exchange, _) =>
+            exchange.sendResponseHeaders(200, body.length + 100L)
+            exchange.getResponseBody.write(body)
+        } { (base, _) =>
+            Using.resource(new HttpDownload(fast)) { client =>
+                val opened = client.open(base)
+                assert(opened.contentLength.contains(body.length + 100L))
+                Using.resource(opened.body)(stream => intercept[IOException](stream.readAllBytes()))
+            }
+        }
+    }
+
+    test("closing a stalled streamed body releases it and fails the blocked read") {
+        val entered = new CountDownLatch(1)
+        Fixtures.server { (exchange, _) =>
+            exchange.sendResponseHeaders(200, 100L)
+            exchange.getResponseBody.write(1)
+            exchange.getResponseBody.flush()
+            entered.countDown()
+            Thread.sleep(5000)
+        } { (base, requests) =>
+            Using.resource(new HttpDownload(fast)) { client =>
+                val opened = client.open(base)
+                assert(opened.body.read() == 1 && entered.await(2, TimeUnit.SECONDS))
+                val failure = new AtomicReference[Throwable]()
+                val reader = new Thread(() => {
+                    try opened.body.read()
+                    catch { case error: Throwable => failure.set(error) }
+                })
+                reader.start()
+                // Give the reader time to block on the stalled body before the caller cancels it.
+                Thread.sleep(100)
+                val started = System.nanoTime()
+                opened.body.close()
+                reader.join(2000)
+                assert(!reader.isAlive && failure.get().isInstanceOf[IOException])
+                assert(Duration.ofNanos(System.nanoTime() - started).toMillis < 1000 && requests.get() == 1)
             }
         }
     }

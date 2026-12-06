@@ -2,6 +2,7 @@ package nyctaxi.shared
 
 import java.nio.file.Path
 import java.time.Instant
+import nyctaxi.contract.DecodedShape
 import org.apache.hadoop.fs.{Path => HadoopPath}
 import org.apache.parquet.hadoop.ParquetFileReader
 import org.apache.parquet.hadoop.util.HadoopInputFile
@@ -18,9 +19,11 @@ final case class Verification(
     scalaVersion: String,
     sparkVersion: String
 ) {
+    /** The schemas and row count, the only parts compared with sidecars and trip pins. */
+    def shape: DecodedShape = DecodedShape(parquetSchema, sparkSchema, rowCount)
+
     /** True when both observations have the same schemas and row count, whatever their time or runtime. */
-    def sameAs(other: Verification): Boolean =
-        rowCount == other.rowCount && parquetSchema == other.parquetSchema && sparkSchema == other.sparkSchema
+    def sameAs(other: Verification): Boolean = shape == other.shape
 }
 
 trait ParquetVerifier extends AutoCloseable {
@@ -48,7 +51,7 @@ object SparkParquetVerifier {
 
 /** Complete Parquet decoding shared by retrieval (local files) and publication (S3A objects).
   *
-  * Input: a local path or an `s3a://` object, read through a lazily created local Spark session.
+  * Input: a local path or an `s3a://` object, read through a lazily created session on the given master.
   * Output: the physical and Spark schemas and a row count obtained by decoding every value.
   * Failure: unreadable or corrupt data throws. Corrupt or missing files are never skipped.
   */
@@ -59,11 +62,12 @@ final class SparkParquetVerifier(master: String, hadoopSettings: Map[String, Str
     private def spark: SparkSession = session.getOrElse {
         val builder = SparkSession.builder().appName("tlc-source-verification").master(master)
             .config("spark.ui.enabled", "false")
-            .config("spark.driver.host", "127.0.0.1")
-            .config("spark.driver.bindAddress", "127.0.0.1")
             .config("spark.sql.files.ignoreCorruptFiles", "false")
             .config("spark.sql.files.ignoreMissingFiles", "false")
             .config("spark.sql.parquet.aggregatePushdown", "false")
+        // A local driver stays on loopback. A cluster driver keeps Spark's defaults so workers can reach it.
+        if (master.startsWith("local"))
+            builder.config("spark.driver.host", "127.0.0.1").config("spark.driver.bindAddress", "127.0.0.1")
         hadoopSettings.foreach { case (key, value) => builder.config("spark.hadoop." + key, value) }
         val created = builder.getOrCreate()
         created.sparkContext.setLogLevel("WARN")

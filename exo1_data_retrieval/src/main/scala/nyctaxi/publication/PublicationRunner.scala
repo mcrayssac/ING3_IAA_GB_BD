@@ -1,11 +1,12 @@
 package nyctaxi.publication
 
 import java.nio.file.Files
-import java.time.{Instant, ZoneOffset}
-import java.time.format.DateTimeFormatter
-import java.util.UUID
+import java.time.Instant
 import nyctaxi.contract.{StorageKey, StorageLayout}
-import nyctaxi.shared.{Interrupts, ItemResult, RawDirLock, RuntimeVersions, Verification}
+import nyctaxi.shared.{
+    Interrupts, ItemResult, ObjectPublisher, ObjectStore, Payload, RawDirLock, RemoteVerifier,
+    RuntimeVersions, StorageAccessFailure, StorageFailures, StorageOperations, StoragePolicy, Verification
+}
 import scala.util.control.NonFatal
 
 /** Per-source results and, for a fully verified run, the key of its receipt. */
@@ -32,7 +33,6 @@ final class PublicationRunner(
 ) {
     private val operations = new StorageOperations(policy)
     private val publisher = new ObjectPublisher(store, operations)
-    private val receiptTime = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
 
     /** Publishes selected sources, then writes a receipt only if every item verified.
       * Steps: lock RAW_DIR -> ensure bucket -> per item (upload, verify remote, upload provenance)
@@ -97,12 +97,7 @@ final class PublicationRunner(
 
     /** Fully decodes the remote object and requires the schemas and row count recorded locally. */
     private def verifyRemote(name: String, key: StorageKey, expected: Verification): Verification = {
-        val actual = operations.run { scope =>
-            scope.onCancel(() => verifier.close())
-            val verified = verifier.verify(key)
-            scope.check()
-            verified
-        }
+        val actual = RemoteVerifier.decode(verifier, operations, key)
         require(actual.sameAs(expected), s"Remote Parquet verification differs from local provenance: $name")
         actual
     }
@@ -111,7 +106,7 @@ final class PublicationRunner(
     private def writeReceipt(config: UploadConfig, entries: Vector[ReceiptEntry]): StorageKey = {
         // LIMIT: only a fully verified run gets a receipt. A partial run leaves per-item log lines only.
         val completedAt = Instant.now()
-        val id = receiptTime.format(completedAt) + "-" + UUID.randomUUID()
+        val id = StorageLayout.runId(completedAt)
         val receipt = Receipt(
             config.bucket,
             config.endpoint,

@@ -1,4 +1,4 @@
-package nyctaxi.publication
+package nyctaxi.shared
 
 import java.io.IOException
 import java.nio.file.AccessDeniedException
@@ -7,7 +7,6 @@ import java.util.concurrent.{
     Callable, CountDownLatch, ExecutionException, Executors, TimeUnit,
     TimeoutException
 }
-import nyctaxi.shared.Retry
 import software.amazon.awssdk.core.exception.SdkClientException
 import software.amazon.awssdk.awscore.exception.AwsServiceException
 import scala.collection.mutable.ArrayBuffer
@@ -64,11 +63,14 @@ object StorageFailures {
         case _ => false
     }
 
-    /** Throttling, server errors, and transport failures. Conflicts and invalid input are permanent. */
+    /** Throttling, server errors, and transport failures. Conflicts, invalid input, and HTTP statuses
+      * other than 429 and 5xx are permanent.
+      */
     def retryable(error: Throwable): Boolean = {
         val chain = causes(error)
         val permanent = chain.exists {
             case _: IllegalArgumentException | _: PublicationConflict | _: UnstoppedOperation => true
+            case http: HttpDownload.HttpFailure => !http.transient
             case _ => false
         }
         if (denied(error) || permanent) false
@@ -119,8 +121,10 @@ final class StorageOperations(policy: StoragePolicy = StoragePolicy()) {
                 if (!finished.await(5, TimeUnit.SECONDS)) throw new UnstoppedOperation
                 throw timeout
             case interrupted: InterruptedException =>
-                future.cancel(true)
+                // Release resources first and let the operation finish its own cleanup, such as a multipart
+                // abort, on a thread that is not interrupted. An interrupted SDK call cannot complete it.
                 scope.cancel()
+                if (!finished.await(5, TimeUnit.SECONDS)) future.cancel(true)
                 throw interrupted
         } finally executor.shutdownNow()
     }
