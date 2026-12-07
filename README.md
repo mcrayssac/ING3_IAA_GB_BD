@@ -18,7 +18,8 @@ publishes the trip files, dictionary, zone lookup, and provenance to RustFS,
 with remote checksum checks and full Spark reads. M2.4 streams the trip files
 from TLC straight into RustFS and checks them against pinned checksums and
 schemas, on the host or through `spark-submit` on the Spark cluster. M2 is
-complete. M3.1 and M4.1 are ready to start.
+complete. M3.1 defines version 1 of the cleaned data contract for the Spark
+ingestion job. M3.2, M4.1, and M6.1 are ready to start.
 
 ## Project Structure
 
@@ -29,7 +30,7 @@ See the [assignment specification](docs/instructions/instructions.pdf) and
 
 ## Architecture
 
-[![Pipeline architecture showing trip files reaching RustFS through verified local staging and verified direct retrieval, reference and provenance publication, one Spark ingestion job with cleaned Parquet and PostgreSQL branches, the dashboard, and fare prediction.](docs/diagrams/architecture.svg)](docs/architecture.md)
+[![Pipeline architecture showing trip files reaching RustFS through verified local staging and verified direct retrieval, reference and provenance publication, one Spark ingestion job with cleaned Parquet and PostgreSQL branches and a quarantine for rejected rows, the dashboard, and fare prediction.](docs/diagrams/architecture.svg)](docs/architecture.md)
 
 See the [architecture document](docs/architecture.md) for component responsibilities,
 interfaces, configuration, and design decisions.
@@ -44,6 +45,9 @@ lookup tables on that page. The project will use yellow taxi trip records for
 See the [source catalog](docs/data-sources.md) for verified monthly URLs and
 actual sizes, checksums, row counts, and schemas, plus dictionary definitions,
 zone lookup details, and reference snapshot checksums and destinations.
+
+See the [cleaned data contract](docs/cleaned-data-contract.md) for the published
+columns, validation rules, quality flags, and handling of rejected rows.
 
 ## Setup
 
