@@ -114,12 +114,14 @@ final class StorageOperations(policy: StoragePolicy = StoragePolicy()) {
         try future.get(policy.operationTimeout.toMillis, TimeUnit.MILLISECONDS)
         catch {
             case error: ExecutionException => throw error.getCause
-            case timeout: TimeoutException =>
+            case _: TimeoutException =>
                 future.cancel(true)
                 scope.cancel()
                 // LIMIT: a cancelled operation gets 5 s to stop. A slower one fails the run without retry.
                 if (!finished.await(5, TimeUnit.SECONDS)) throw new UnstoppedOperation
-                throw timeout
+                throw new TimeoutException(
+                    s"Operation exceeded its ${policy.operationTimeout.toMillis} ms deadline"
+                )
             case interrupted: InterruptedException =>
                 // Release resources first and let the operation finish its own cleanup, such as a multipart
                 // abort, on a thread that is not interrupted. An interrupted SDK call cannot complete it.
