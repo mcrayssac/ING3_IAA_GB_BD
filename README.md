@@ -8,18 +8,20 @@ a dashboard, and a fare prediction service.
 
 The repository contains exercise scaffolding, a pinned Scala toolchain with
 local Spark smoke tests, a verified Docker Compose stack for RustFS,
-PostgreSQL, and a Spark cluster, and both retrieval modes of exercise 1.
-The remaining application code and the end-to-end pipeline are not implemented
-yet. Independent UV projects provide pinned Python development
-tools and a verified Marimo smoke notebook. M1.1 development toolchain checks and
-M1.3 infrastructure checks are complete. M2.1 source identification is complete,
-and M2.2 stages and fully verifies the three monthly trip files locally. M2.3
-publishes the trip files, dictionary, zone lookup, and provenance to RustFS,
-with remote checksum checks and full Spark reads. M2.4 streams the trip files
-from TLC straight into RustFS and checks them against pinned checksums and
-schemas, on the host or through `spark-submit` on the Spark cluster. M2 is
-complete. M3.1 defines version 1 of the cleaned data contract for the Spark
-ingestion job. M3.2, M4.1, and M6.1 are ready to start.
+PostgreSQL, and a Spark cluster, both retrieval modes of exercise 1, and the
+shared Spark validation of exercise 2. The remaining application code and the
+end-to-end pipeline are not implemented yet. Independent UV projects provide
+pinned Python development tools and a verified Marimo smoke notebook. M1.1
+development toolchain checks and M1.3 infrastructure checks are complete. M2.1
+source identification is complete, and M2.2 stages and fully verifies the three
+monthly trip files locally. M2.3 publishes the trip files, dictionary, zone
+lookup, and provenance to RustFS, with remote checksum checks and full Spark
+reads. M2.4 streams the trip files from TLC straight into RustFS and checks them
+against pinned checksums and schemas, on the host or through `spark-submit` on
+the Spark cluster. M2 is complete. M3.1 defines version 1 of the cleaned data
+contract for the Spark ingestion job. M3.2 applies it to the raw files in RustFS,
+quarantines rejected rows, and publishes a validation summary for each month.
+M3.3, M4.1, and M6.1 are ready to start.
 
 ## Project Structure
 
@@ -156,6 +158,21 @@ sbt --batch 'retrieveDirect; shutdown'
 Existing objects are checked against the committed pins and reused without a TLC
 request. See the [direct retrieval guide](exo1_data_retrieval/docs/direct-retrieval.md)
 for settings, receipts, recovery, and the cluster profile.
+
+## Data Validation
+
+Exercise 2 starts with a validation shared by its two branches. With the trip and
+reference files published in RustFS, run from the repository root:
+
+```bash
+(cd exo2_data_ingestion && sbt --batch 'validate; shutdown')
+```
+
+The command checks each raw month against the
+[cleaned data contract](docs/cleaned-data-contract.md), replaces its quarantine
+partition, and writes its summary last. Cleaned Parquet files and warehouse loading
+are not implemented yet. See the [validation guide](exo2_data_ingestion/README.md)
+for configuration, replay, interruption, summary fields, and the cluster profile.
 
 ## Roadmap
 

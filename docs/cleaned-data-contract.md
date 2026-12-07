@@ -27,12 +27,16 @@ Two source schemas are accepted:
 | A | 2026-05 | The 20 columns [common to all three files](data-sources.md#verified-local-downloads--m22) |
 | B | 2026-06, 2026-07 | The columns of variant A, then `request_source` (string) |
 
+Each listed month must match its own variant. A June or July file without `request_source`
+is therefore blocked, and so is a May file with it.
+
 Some failures make a whole month unreliable. The month is then blocked before either branch
 writes, and it stays blocked until the cause is fixed or this contract is updated. A month
 is blocked in these cases:
 
-- The set of column names and the Spark type of each column match no accepted variant. The
-    types are those of the [source catalog](data-sources.md#verified-local-downloads--m22).
+- The set of column names and the Spark type of each column differ from the variant that the
+    table lists for the month. The types are those of the
+    [source catalog](data-sources.md#verified-local-downloads--m22).
     Names are compared with their case, although Spark resolves names without case by default,
     so a file with `airport_fee` in place of `Airport_fee` is blocked.
 - The zone lookup is missing, or its SHA-256 differs from
@@ -206,7 +210,8 @@ once, whatever its number of reasons, and a flag never removes a row. The valida
 each month holds these three counts, the count of each flag, and the coverage of each field by
 `payment_type`. It also records the contract version, the lookup snapshot, and the source schema
 variant, which separates a column absent from the May file from a NULL in an existing column.
-M3.2 fixes the storage key and format of this summary.
+Its key is `nyc_metadata/tlc/validation/v1/source_month=YYYY-MM/summary.json`, and the
+[validation guide](../exo2_data_ingestion/README.md#validation-summary) describes its format.
 
 ## Layout and Replay
 
@@ -305,7 +310,9 @@ are `A`, `CC`, `EH0004`, and `HV0003`, plus `EH0010` in July.
 
 Applied to these counts, version 1 should reject 0 rows and raise `dropoff_before_pickup` on 2
 rows, `pickup_outside_source_month` on 77, and `above_review_marker:trip_distance` on 192. No other
-flag is expected. These numbers are deduced from the profile and are not a Spark result.
+flag is expected. These numbers are deduced from the profile and are not a Spark result. The M3.2
+run of 7 December 2026 then gave the same numbers, as the
+[validation evidence](data-sources.md#verified-shared-validation--m32) records.
 
 ## Versioning
 

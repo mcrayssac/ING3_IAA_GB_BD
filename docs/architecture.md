@@ -61,8 +61,8 @@ this table accurate. Consumers depend only on what the interface states.
 | I1 | TLC to `exo1` | May, June, and July 2026 files named `yellow_tripdata_YYYY-MM.parquet`. The [source catalog](data-sources.md) records verified URLs, reported sizes, the dictionary, and the zone lookup. | M2.1 |
 | I2 | `exo1` to local disk | Repository-root `data/raw/`, overridable through `RAW_DIR`. Original filenames and bytes, with adjacent version 1 JSON provenance sidecars recording URLs, timestamps, size, SHA-256, schemas, row count, and verification runtimes. Downloads are promoted after a complete local Spark read. Normal reruns verify and reuse matching pairs, while explicit refresh replaces them and retains previous metadata. All staging artifacts are ignored by Git. See the [retrieval workflow](../exo1_data_retrieval/README.md). | M2.2 |
 | I3 | `exo1` to RustFS | Bucket `nyc-taxi`. Trip files at `s3a://nyc-taxi/nyc_raw/yellow_tripdata_YYYY-MM.parquet`, with the same keys and original bytes from both retrieval modes. Conditional creation prevents overwrites. Every created or reused object requires a remote SHA-256 read and complete Spark decoding. Local staging compares them with local provenance. Direct retrieval compares them with the committed [trip pins](../exo1_data_retrieval/src/main/resources/tlc-trip-pins.json). Versioned provenance and successful-run receipts live under `nyc_metadata/tlc/`, with direct-run receipts under `nyc_metadata/tlc/direct-runs/`. Later stages must not modify accepted objects. | M2.3, M2.4 |
-| I4 | RustFS to `exo2` | `exo2` reads the `nyc_raw/` objects of the requested months. | M3.2 |
-| I5 | `exo2` branch 1 to RustFS | Cleaned Parquet dataset at `s3a://nyc-taxi/nyc_cleaned/yellow_tripdata/`, partitioned by `source_month=YYYY-MM`. The [cleaned data contract](cleaned-data-contract.md) defines column names, types, validation rules, and quality flags. Rejected rows stay outside both branch outputs, at `s3a://nyc-taxi/nyc_quarantine/yellow_tripdata/` with the same partitioning. | M3.1 (contract), M3.2 (quarantine), M3.3 (output) |
+| I4 | RustFS to `exo2` | `exo2` reads exactly `s3a://nyc-taxi/nyc_raw/yellow_tripdata_YYYY-MM.parquet` for each requested month, and the zone lookup of reference snapshot `20260919T204934Z` (I11). A missing object, another lookup checksum, a repeated `LocationID`, or a schema outside the contract variant of the month blocks the month before any object changes. See the [validation guide](../exo2_data_ingestion/README.md). | M3.2 |
+| I5 | `exo2` branch 1 to RustFS | Cleaned Parquet dataset at `s3a://nyc-taxi/nyc_cleaned/yellow_tripdata/`, partitioned by `source_month=YYYY-MM`. The [cleaned data contract](cleaned-data-contract.md) defines column names, types, validation rules, and quality flags. Rejected rows stay outside both branch outputs, at `s3a://nyc-taxi/nyc_quarantine/yellow_tripdata/` with the same partitioning. The validation summary of each month is written last, at `s3a://nyc-taxi/nyc_metadata/tlc/validation/v1/source_month=YYYY-MM/summary.json`. A month without a summary has no valid result. Rejected rows are staged under `s3a://nyc-taxi/nyc_quarantine/_staging_YYYY-MM/`, outside the dataset. A run that stops while it stages or replaces the partition can leave files there, and the next run of the month removes them before it stages. | M3.1 (contract), M3.2 (quarantine, summary), M3.3 (output) |
 | I6 | `exo3` to PostgreSQL | Database `nyc_taxi`, schema `dw`. Scripts `exo3_sql_olap/creation.sql` then `exo3_sql_olap/insertion.sql`. Tables and constraints follow the model chosen in M4.1. | M4.2 |
 | I7 | `exo2` branch 2 to PostgreSQL | JDBC writes into the existing `dw` tables only. Branch 2 never creates or alters tables. | M4.3 |
 | I8 | PostgreSQL to `exo4` | Read-only access to `dw` with the connection settings below. Analytical queries are stored in `exo3_sql_olap/`. | M5.2 (connection), M4.4 (queries) |
@@ -132,6 +132,16 @@ driver transfers and re-reads each object, and the workers decode it. The
 [direct retrieval guide](../exo1_data_retrieval/docs/direct-retrieval.md) defines
 pins, receipt fields, failure behavior, and the cluster commands.
 
+M3.2 adds `validate [months]` and `runMain nyctaxi.cli.Validate [months]` to `exo2`.
+`spark-submit` launches the same main class. It reads `TAXI_MONTHS`,
+`SPARK_MASTER`, and the `S3_*` variables, and does not load `.env`. Its default
+master is `local[2]`. In the cluster profile, `spark-submit` runs in client mode
+inside the `spark-master` container and ships the application jar to the
+executors, which a `spark://` master requires. Outside `spark-submit`, a
+`spark://` master is rejected. The
+[validation guide](../exo2_data_ingestion/README.md) defines the order of the
+writes, replay, the quarantine layout, summary fields, and the cluster commands.
+
 The Spark JDBC URL is `jdbc:postgresql://${PG_HOST}:${PG_PORT}/${PG_DATABASE}`.
 A dashboard tool that does not read environment variables uses the same connection values.
 The RustFS credentials are the development values of the local stack. `PG_PASSWORD` is read
@@ -166,7 +176,7 @@ M2.4 and the full reproduction in M8.1. Each owner task implements them, and M8.
 
 These points belong to later tasks and are not resolved here.
 
-- **M3.2** and **M4.3** define how `exo2` and its JDBC driver run in the cluster profile.
+- **M4.3** defines how the JDBC driver of `exo2` runs in the cluster profile. M3.2 settled the rest in the [validation guide](../exo2_data_ingestion/README.md#cluster-profile).
 - **M4.1** chooses a star, snowflake, or constellation model and justifies it in the report.
 - **M4.3** defines how a month is reloaded in the warehouse without duplicates.
 - **M5.1** chooses where the Marimo notebooks are stored.
