@@ -80,7 +80,7 @@ class ValidationIntegrationSpec extends AnyFunSuite with LakeFixtures {
             val inputs = remote.objects
             assert(remote.run(may, june).success)
             val created = remote.objects.keySet -- inputs.keySet
-            println(s"[validation] created ${created.toVector.sorted.mkString(", ")}")
+            info(s"created ${created.toVector.sorted.mkString(", ")}")
             assert(created == remote.declared(may) ++ remote.declared(june))
             assert(inputs.forall { case (key, state) => remote.objects(key) == state })
             assert(remote.quarantined(may).count() == 1L && remote.quarantined(june).count() == 2L)
