@@ -47,7 +47,7 @@ argument is rejected with exit status 2.
 | Setting | Default | Constraint |
 |---|---|---|
 | `TAXI_MONTHS` | `2026-05,2026-06,2026-07` | Nonempty subset without duplicates |
-| `SPARK_MASTER` | `local[2]` | `local`, `local[N]`, `local[*]`, or `spark://host:port` |
+| `SPARK_MASTER` | `local[2]` | `local`, `local[N]`, `local[*]`, or `spark://host:port` under `spark-submit` |
 | `S3_ENDPOINT` | `http://localhost:9000` | HTTP(S) origin without embedded credentials |
 | `S3_BUCKET` | `nyc-taxi` | Valid bucket name |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `rustfsadmin` | Nonempty, never printed or recorded |
@@ -55,7 +55,7 @@ argument is rejected with exit status 2.
 The application reads process environment variables and does not load `.env`.
 Restart the sbt server after environment or JDK changes. The sbt launches fork a
 JVM with a 2 GB heap. They do not ship the application classes to a cluster, so a
-`spark://` master needs `spark-submit`.
+`spark://` master is rejected outside `spark-submit`, with exit status 2.
 
 A line is printed when a month starts and as soon as it ends, so the log of a run
 that was killed still shows every finished month. The run closes with a report of
@@ -173,7 +173,7 @@ accepted raw objects never change. Each limit is tagged `LIMIT:` in the
 |---|---|
 | Rejected rows | `nyc_quarantine/yellow_tripdata/source_month=YYYY-MM/part-*.parquet` |
 | Validation summary | `nyc_metadata/tlc/validation/v1/source_month=YYYY-MM/summary.json` |
-| Staging, only during a run | `nyc_quarantine/_staging_YYYY-MM/` |
+| Staging, kept after a failure until the next run of the month | `nyc_quarantine/_staging_YYYY-MM/` |
 
 Each file holds the source columns with their source names, types, and values, then
 `rejection_reasons`. A rejected May row has 20 source columns and no
