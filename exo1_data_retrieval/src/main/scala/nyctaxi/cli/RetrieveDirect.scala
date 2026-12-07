@@ -17,7 +17,7 @@ object RetrieveDirect {
     |Alternative: runMain nyctaxi.cli.RetrieveDirect [months] | --help
     |Streams TLC trip files straight into RustFS. No data/raw, sidecar, or lock is used.
     |Positional months override TAXI_MONTHS: a comma-separated subset of 2026-05,2026-06,2026-07.
-    |Defaults: all three months, SPARK_MASTER=local[2]. spark://host:port is also accepted.
+    |Defaults: all three months, SPARK_MASTER=local[2]. spark://host:port requires spark-submit.
     |S3_ENDPOINT=http://localhost:9000, S3_BUCKET=nyc-taxi.
     |S3_ACCESS_KEY and S3_SECRET_KEY default to the documented development credentials.
     |Configuration comes from the process environment. .env is not loaded.
