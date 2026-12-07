@@ -1,0 +1,106 @@
+package nyctaxi.cli
+
+import java.io.{ByteArrayOutputStream, IOException}
+import java.nio.charset.StandardCharsets.UTF_8
+import java.util.concurrent.atomic.AtomicBoolean
+import nyctaxi.contract.Month
+import nyctaxi.validation.{MonthResult, ValidationReport}
+import org.scalatest.funsuite.AnyFunSuite
+import sun.misc.Signal
+
+/** Every launch path shares this parsing and exit-code mapping, so it is tested without storage. */
+class ValidateSpec extends AnyFunSuite {
+    private val secret = "cli-secret-value"
+    private val may = Month("2026-05")
+    private val june = Month("2026-06")
+
+    /** Runs an action and returns its exit status with everything it printed. */
+    private def captured(action: => Int): (Int, String) = {
+        val out = new ByteArrayOutputStream()
+        val code = Console.withOut(out)(Console.withErr(out)(action))
+        (code, out.toString(UTF_8))
+    }
+
+    test("the first signal interrupts the run thread, then the signal reverts to its default") {
+        // WINCH stands in for INT: its default is to ignore, so raising it cannot stop the test JVM.
+        val signal = new Signal("WINCH")
+        val interrupted = new AtomicBoolean(false)
+        val running = new Thread(() =>
+            try Thread.sleep(5000)
+            catch { case _: InterruptedException => interrupted.set(true) }
+        )
+        running.start()
+        Validate.interruptOn(signal, running)
+        Signal.raise(signal)
+        running.join(2000)
+        assert(interrupted.get() && !running.isAlive)
+        // Only signals with a Java handler can be raised, so this proves the default is back.
+        intercept[IllegalArgumentException](Signal.raise(signal))
+    }
+
+    test("help prints the usage and exits normally") {
+        val out = new ByteArrayOutputStream()
+        Console.withOut(out)(Validate.main(Array("--help")))
+        assert(out.toString(UTF_8).startsWith("Usage: validate [months] | --help"))
+    }
+
+    test("a positional month list overrides TAXI_MONTHS") {
+        val env = Map("TAXI_MONTHS" -> "2026-07")
+        assert(Validate.parse(Array.empty, Map.empty).months == Month.selected)
+        assert(Validate.parse(Array.empty, env).months == Vector(Month("2026-07")))
+        assert(Validate.parse(Array("2026-06,2026-05"), env).months == Vector(june, may))
+    }
+
+    test("invalid arguments and settings exit 2 before any run, without credentials") {
+        val env = Map("S3_SECRET_KEY" -> secret)
+        val invalid = Vector(
+            (Array("2026-05", "2026-06"), env),
+            (Array("--refresh"), env),
+            (Array("2026-08"), env),
+            (Array.empty[String], env + ("SPARK_MASTER" -> "yarn")),
+            (Array.empty[String], env + ("S3_ENDPOINT" -> s"http://$secret@localhost:9000"))
+        )
+        for ((args, values) <- invalid) {
+            val (code, printed) =
+                captured(Validate.execute(() => Validate.parse(args, values), _ => fail("ran")))
+            assert(code == 2 && printed.startsWith("Configuration error:") && !printed.contains(secret))
+        }
+    }
+
+    /** Prints a report of the given results and returns the exit status with the printed text. */
+    private def reported(results: MonthResult*): (Int, String) = {
+        val config = Validate.parse(Array.empty, Map.empty)
+        captured(Validate.execute(() => config, _ => ValidationReport(results.toVector)))
+    }
+
+    private val valid = MonthResult(may, "OK", "read 3, accepted 2, rejected 1, summary s")
+    private val okLine = "2026-05: OK read 3, accepted 2, rejected 1, summary s\n"
+
+    test("a report prints one line per month and exits 0 only when every month is valid") {
+        assert(reported(valid) == ((0, s"Report:\n${okLine}Summary: 1/1 months validated\n")))
+        val blockedLine = "2026-06: BLOCKED Missing raw object k\n"
+        assert(reported(valid, MonthResult(june, "BLOCKED", "Missing raw object k")) ==
+            ((1, s"Report:\n$okLine${blockedLine}Summary: 1/2 months validated\n")))
+    }
+
+    test("an interrupted run prints every requested month and the total, then exits 130") {
+        val interrupted = MonthResult(june, "INTERRUPTED", "previous result unchanged, summary s")
+        val notStarted = MonthResult(Month("2026-07"), "NOT STARTED")
+        assert(reported(valid, interrupted, notStarted) ==
+            ((
+                130,
+                s"Report:\n${okLine}2026-06: INTERRUPTED previous result unchanged, summary s\n" +
+                    "2026-07: NOT STARTED\nSummary: 1/3 months validated\n"
+            )))
+        // A failed month does not hide the interruption, and a finished run keeps its own status.
+        assert(reported(MonthResult(may, "FAILED", "Injected"), notStarted)._1 == 130)
+        assert(reported(MonthResult(may, "FAILED", "Injected"))._1 == 1)
+    }
+
+    test("a run that cannot start exits 1 with a redacted message") {
+        val config = Validate.parse(Array.empty, Map("S3_SECRET_KEY" -> secret))
+        val (failed, text) =
+            captured(Validate.execute(() => config, _ => throw new IOException(s"failed with $secret")))
+        assert(failed == 1 && text == "Validation failed: failed with [redacted]\n")
+    }
+}
