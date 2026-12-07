@@ -122,7 +122,7 @@ M2.4 adds `retrieveDirect [months]` and `runMain nyctaxi.cli.RetrieveDirect [mon
 `spark-submit` launches the same main class. It reads `TAXI_MONTHS`,
 `SPARK_MASTER`, and the `S3_*` variables, ignores `RAW_DIR`, and does not load
 `.env`. Its default master is `local[2]`. `SPARK_MASTER` accepts
-`spark://host:port` for this command only. `retrieve` and `upload` keep local
+`spark://host:port` only through `spark-submit`. `retrieve` and `upload` keep local
 masters. The command streams each absent trip file from TLC into a conditional
 create checked against its pin and reuses present objects without a TLC request.
 Upload parts are buffered in memory instead of on disk. In the cluster profile,
