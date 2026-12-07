@@ -66,6 +66,30 @@ class DirectRunnerSpec extends AnyFunSuite {
         runner.run(DirectConfig.parse(Map.empty).copy(months = months))
     }
 
+    test("the first log line names the resolved target without credentials") {
+        Fixtures.server((exchange, _) => serveAll(exchange)) { (base, _) =>
+            val lines = Vector.newBuilder[String]
+            val settings = Map("S3_BUCKET" -> "other-bucket", "S3_SECRET_KEY" -> "runner-secret")
+            val config = DirectConfig.parse(settings)
+            Using.resource(new HttpDownload(http)) { client =>
+                val runner = new DirectRunner(
+                    new MemoryStore(),
+                    pinned,
+                    client,
+                    pin,
+                    month => base.resolve(month.value),
+                    policy,
+                    line => lines += line
+                )
+                assert(runner.run(config.copy(months = Vector(may))).success)
+            }
+            val logged = lines.result()
+            assert(logged.head ==
+                "Target s3a://other-bucket at http://localhost:9000, master local[2], months 2026-05")
+            assert(!logged.exists(_.contains("runner-secret")))
+        }
+    }
+
     private def receipts(store: MemoryStore): Vector[String] =
         store.entries.keys.filter(_.startsWith("nyc_metadata/tlc/direct-runs/")).toVector.sorted
 

@@ -72,7 +72,9 @@ class StorageOperationsSpec extends AnyFunSuite {
         store.entries("object") = Array[Byte](1)
         val fast = policy.copy(operationTimeout = Duration.ofMillis(80))
         val publisher = new ObjectPublisher(store, new StorageOperations(fast))
-        intercept[TimeoutException](publisher.publish(StorageKey("object"), Payload.memory(Array[Byte](1))))
+        val payload = Payload.memory(Array[Byte](1))
+        val error = intercept[TimeoutException](publisher.publish(StorageKey("object"), payload))
+        assert(error.getMessage == "Operation exceeded its 80 ms deadline")
         assert(store.opened.get() == 3 && store.active.get() == 0 && store.writes.isEmpty)
     }
 }

@@ -45,6 +45,9 @@ final class DirectRunner(
       *   re-read remote SHA-256, decode remotely) -> receipt.
       */
     def run(config: DirectConfig): DirectReport = {
+        // The resolved target comes first, so a stale sbt server environment is visible before any write.
+        log(s"Target ${StorageLayout.bucketUri(config.storage.bucket)} at ${config.storage.endpoint}, " +
+            s"master ${config.master}, months ${config.months.map(_.value).mkString(",")}")
         operations.run(_ => store.ensureBucket())
         // LIMIT: trip files only. Reference files (dictionary and zones) stay with upload (M2.3).
         val items = config.months.map(month => retrieveMonth(config, month))

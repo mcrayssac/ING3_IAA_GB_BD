@@ -66,7 +66,7 @@ rejected with exit status 2. `RAW_DIR` is ignored.
 | Setting | Default | Constraint |
 |---|---|---|
 | `TAXI_MONTHS` | `2026-05,2026-06,2026-07` | Nonempty subset without duplicates |
-| `SPARK_MASTER` | `local[2]` | Local masters such as `local[2]` or `local[*]`, or `spark://host:port` |
+| `SPARK_MASTER` | `local[2]` | Local masters such as `local[2]` or `local[*]`, or `spark://host:port` through `spark-submit` only |
 | `S3_ENDPOINT` | `http://localhost:9000` | HTTP(S) origin without embedded credentials |
 | `S3_BUCKET` | `nyc-taxi` | Valid bucket name |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `rustfsadmin` | Nonempty, never recorded in receipts |
@@ -144,6 +144,9 @@ back and checked like every other object.
 - A non-interactive shell starts background jobs with SIGINT ignored. The JVM
     keeps that setting, so `kill -INT` does not stop such a process.
 - Access denial and interruption stop the run. Accepted objects are retained.
+- A `spark://` master is rejected with exit status 2 unless `spark-submit`
+    launched the driver. From sbt or `runMain`, the workers cannot reach the
+    driver and lack this application and S3A.
 
 Each limit is tagged `LIMIT:` in [`DirectRunner`](../src/main/scala/nyctaxi/direct/DirectRunner.scala),
 [`PinnedDownload`](../src/main/scala/nyctaxi/direct/PinnedDownload.scala),
@@ -157,7 +160,9 @@ sbt, any nonzero child status ends the command with sbt status 1. The
 `runMain` reports `nonzero exit code returned from runner: N`. After a failed
 command, run `sbt shutdown` separately. Spark logs can appear under sbt's
 `[error]` prefix even for informational output. Use the per-month outcomes,
-final summary, and exit status.
+final summary, and exit status. The first line names the resolved bucket,
+endpoint, master, and months. A running sbt server keeps the environment it
+started with, so check that line after changing a variable.
 
 ## Cluster Profile
 
@@ -247,3 +252,8 @@ Other operating systems, the PowerShell commands, HTTPS storage endpoints, and
 storage other than RustFS have not been tested. Ctrl-C delivered through the sbt
 client, a real transfer through `runMain`, and cleanup after a deadline expires
 were not exercised.
+
+On **7 December 2026**, after the review fixes, all **70 ordinary tests** and all
+**8 RustFS integration tests** passed with JDK 21.0.12. From the host,
+`SPARK_MASTER=spark://localhost:7077` stopped within seconds with exit status 2.
+`spark-submit` on the Compose cluster then verified July in an empty bucket.
