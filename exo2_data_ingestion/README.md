@@ -131,6 +131,10 @@ Running the command again for a month is always safe and is the way to recover.
     exists before using a partition.
 - A summary with zero rejected rows means that the month was validated and that no
     row was rejected. A missing summary means that there is no valid result.
+- A run that stops while it stages or replaces the partition can leave files under
+    `nyc_quarantine/_staging_YYYY-MM/`. The next run of the month removes them before
+    it stages. A run that stops later leaves none, so an absent staging directory does
+    not prove that the month is valid. Only the summary does.
 - The first Ctrl-C cancels the running Spark job, starts no other month, prints the
     report, and exits with status 130. A second Ctrl-C stops the JVM at once, without
     a report.
@@ -173,7 +177,7 @@ accepted raw objects never change. Each limit is tagged `LIMIT:` in the
 |---|---|
 | Rejected rows | `nyc_quarantine/yellow_tripdata/source_month=YYYY-MM/part-*.parquet` |
 | Validation summary | `nyc_metadata/tlc/validation/v1/source_month=YYYY-MM/summary.json` |
-| Staging, kept after a failure until the next run of the month | `nyc_quarantine/_staging_YYYY-MM/` |
+| Staging, which a failed run can leave behind | `nyc_quarantine/_staging_YYYY-MM/` |
 
 Each file holds the source columns with their source names, types, and values, then
 `rejection_reasons`. A rejected May row has 20 source columns and no
