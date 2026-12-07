@@ -1,8 +1,7 @@
-package nyctaxi.publication
+package nyctaxi.shared
 
 import java.io.IOException
 import nyctaxi.contract.StorageKey
-import nyctaxi.shared.Digest
 import scala.util.Using
 
 /** Idempotent object creation with independent remote verification (interfaces I3 and I11, task M2.3).

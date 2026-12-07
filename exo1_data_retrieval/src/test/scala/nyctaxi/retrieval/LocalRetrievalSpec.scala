@@ -8,7 +8,7 @@ import org.apache.parquet.hadoop.util.HadoopInputFile
 import org.apache.spark.sql.SparkSession
 import nyctaxi.contract.{Month, StorageLayout}
 import nyctaxi.shared.{
-    Fixtures, ParquetVerifier, ProvenanceFiles, SparkParquetVerifier,
+    DownloadPolicy, Fixtures, HttpDownload, ParquetVerifier, ProvenanceFiles, SparkParquetVerifier,
     Verification
 }
 import org.scalatest.BeforeAndAfterAll

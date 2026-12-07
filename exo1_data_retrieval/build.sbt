@@ -4,6 +4,7 @@ scalaVersion := "2.13.18"
 
 val retrieve = inputKey[Unit]("Stage the requested months in the local raw directory.")
 val upload = inputKey[Unit]("Publish verified local sources to RustFS without overwriting objects.")
+val retrieveDirect = inputKey[Unit]("Stream pinned TLC trip files into RustFS without local staging.")
 
 lazy val root = (project in file("."))
     .settings(
@@ -49,6 +50,21 @@ lazy val root = (project in file("."))
             val code =
                 Fork.java(options, Seq("-cp", classpath, "nyctaxi.publication.UploadMain") ++ requested)
             if (code != 0) sys.error(s"Upload failed with exit code $code")
+        },
+        // Same launch as upload. The command reads no local files, so the working directory is irrelevant.
+        retrieveDirect := {
+            val requested = sbt.complete.DefaultParsers.spaceDelimited("[months] | --help").parsed
+            val converter = fileConverter.value
+            val classpath = (Compile / fullClasspath).value
+                .map(entry => converter.toPath(entry.data).toAbsolutePath.toString)
+                .mkString(java.io.File.pathSeparator)
+            val options = ForkOptions()
+                .withJavaHome(javaHome.value)
+                .withWorkingDirectory(baseDirectory.value.getParentFile)
+                .withRunJVMOptions((Compile / run / javaOptions).value.toVector)
+                .withOutputStrategy(Some(LoggedOutput(streams.value.log)))
+            val code = Fork.java(options, Seq("-cp", classpath, "nyctaxi.cli.RetrieveDirect") ++ requested)
+            if (code != 0) sys.error(s"Direct retrieval failed with exit code $code")
         },
         // Keep the test JVM on the JDK selected for sbt through JAVA_HOME.
         javaHome := Some(file(sys.props("java.home"))),

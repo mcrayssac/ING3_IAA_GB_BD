@@ -1,6 +1,7 @@
 package nyctaxi.contract
 
 import java.nio.file.Paths
+import java.time.Instant
 import org.scalatest.funsuite.AnyFunSuite
 
 /** Keys and names are published contracts, so every layout is pinned here. */
@@ -17,6 +18,9 @@ class StorageLayoutSpec extends AnyFunSuite {
         assert(StorageLayout.reference("S", "zones.csv").value == "nyc_reference/tlc/S/zones.csv")
         assert(StorageLayout.referenceDescriptor("S").value == "nyc_metadata/tlc/references/S.json")
         assert(StorageLayout.receipt("R").value == "nyc_metadata/tlc/publications/R.json")
+        assert(StorageLayout.directRun("R").value == "nyc_metadata/tlc/direct-runs/R.json")
+        assert(StorageLayout.runId(Instant.parse("2026-12-05T21:07:09.5Z"))
+            .matches("20261205T210709Z-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
         assert(StorageLayout.localReference(Paths.get("/repo"), "S", "zones.csv") ==
             Paths.get("/repo/data/reference/tlc/S/zones.csv"))
         assert(StorageLayout.uri("nyc-taxi", StorageKey("nyc_raw/a")) == "s3a://nyc-taxi/nyc_raw/a")

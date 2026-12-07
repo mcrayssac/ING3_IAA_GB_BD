@@ -1,4 +1,4 @@
-package nyctaxi.publication
+package nyctaxi.shared
 
 import java.io.{InputStream, OutputStream}
 import nyctaxi.contract.{StorageKey, StorageLayout}
@@ -22,9 +22,9 @@ trait ObjectWrite {
     def abort(): Unit
 }
 
-/** Object storage access for publication (interfaces I3 and I11, task M2.3).
+/** Object storage access shared by every RustFS writer and reader (interfaces I3 and I11, task M2.3).
   *
-  * Input: bucket, endpoint, and credentials from `UploadConfig`, and object keys from `StorageLayout`.
+  * Input: bucket, endpoint, and credentials from `StorageSettings`, and object keys from `StorageLayout`.
   * Output: bucket creation, object metadata, streaming reads, and conditional creation that never overwrites.
   * Failure: storage errors propagate without SDK or S3A retries.
   *   `StorageOperations` owns retries and deadlines.
@@ -38,8 +38,29 @@ trait ObjectStore extends AutoCloseable {
 }
 
 object S3aObjectStore {
-    /** The orchestration layer owns retries. Disable nested SDK and S3A retry loops. */
-    def settings(config: UploadConfig, policy: StoragePolicy = StoragePolicy()): Map[String, String] = Map(
+    /** Heap buffering for uploads that must not stage bytes on local disk. Parts of 8 MiB stay above the
+      * 5 MiB S3A minimum, so a 60-70 MB trip file is uploaded in about nine multipart parts.
+      */
+    // LIMIT: one upload stream holds at most (2 active + 1 filling) blocks x 8 MiB = 24 MiB of heap.
+    // Larger parts or more active blocks raise this bound against the 1 GB test and 2 GB command heaps.
+    val memoryBuffering: Map[String, String] = Map(
+        "fs.s3a.fast.upload.buffer" -> "array",
+        "fs.s3a.multipart.size" -> "8M",
+        "fs.s3a.fast.upload.active.blocks" -> "2"
+    )
+
+    /** The orchestration layer owns retries. Disable nested SDK and S3A retry loops.
+      * Uploads buffer on disk unless `memoryBuffered` selects the bounded heap buffering above.
+      */
+    def settings(
+        config: StorageSettings,
+        policy: StoragePolicy = StoragePolicy(),
+        memoryBuffered: Boolean = false
+    ): Map[String, String] =
+        if (memoryBuffered) diskBuffered(config, policy) ++ memoryBuffering else diskBuffered(config, policy)
+
+    /** The settings `upload` has always used, with every upload part buffered on local disk. */
+    private def diskBuffered(config: StorageSettings, policy: StoragePolicy): Map[String, String] = Map(
         "fs.s3a.impl" -> "org.apache.hadoop.fs.s3a.S3AFileSystem",
         "fs.s3a.endpoint" -> config.endpoint.toString,
         // LIMIT: region fixed to us-east-1, which RustFS accepts. Other AWS regions need a new setting.
@@ -69,8 +90,11 @@ object S3aObjectStore {
 }
 
 /** Bucket administration uses the existing SDK. Object bytes always travel through S3A. */
-final class S3aObjectStore(config: UploadConfig, policy: StoragePolicy = StoragePolicy())
-    extends ObjectStore {
+final class S3aObjectStore(
+    config: StorageSettings,
+    policy: StoragePolicy = StoragePolicy(),
+    memoryBuffered: Boolean = false
+) extends ObjectStore {
     private val client = S3Client.builder().endpointOverride(config.endpoint).region(Region.US_EAST_1)
         .credentialsProvider(StaticCredentialsProvider.create(
             AwsBasicCredentials.create(config.accessKey, config.secretKey)
@@ -84,7 +108,7 @@ final class S3aObjectStore(config: UploadConfig, policy: StoragePolicy = Storage
         .build()
     private val fs = FileSystem.newInstance(
         StorageLayout.bucketUri(config.bucket),
-        S3aObjectStore.configuration(S3aObjectStore.settings(config, policy))
+        S3aObjectStore.configuration(S3aObjectStore.settings(config, policy, memoryBuffered))
     )
 
     private def path(key: StorageKey): HadoopPath = new HadoopPath(StorageLayout.uri(config.bucket, key))

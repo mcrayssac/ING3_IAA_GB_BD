@@ -1,5 +1,6 @@
 package nyctaxi.publication
 
+import nyctaxi.shared.{ObjectStore, RemoteVerifier, S3aObjectStore, SparkRemoteVerifier}
 import scala.util.control.NonFatal
 
 /** Command entry points of the RustFS publication (interfaces I3 and I11, task M2.3).
@@ -41,8 +42,8 @@ object RustFsUpload {
         var store: ObjectStore = null
         var verifier: RemoteVerifier = null
         try {
-            store = new S3aObjectStore(config)
-            verifier = new SparkRemoteVerifier(config)
+            store = new S3aObjectStore(config.storage)
+            verifier = new SparkRemoteVerifier(config.master, config.storage)
             val report = new PublicationRunner(store, verifier).run(config)
             println(
                 s"Summary: ${report.results.count(_.success)}/${report.results.size} source files verified"
