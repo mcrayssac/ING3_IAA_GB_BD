@@ -34,8 +34,9 @@ Some failures make a whole month unreliable. The month is then blocked before ei
 writes, and it stays blocked until the cause is fixed or this contract is updated. A month
 is blocked in these cases:
 
-- The set of column names and the Spark type of each column match no accepted variant. The
-    types are those of the [source catalog](data-sources.md#verified-local-downloads--m22).
+- The set of column names and the Spark type of each column differ from the variant that the
+    table lists for the month. The types are those of the
+    [source catalog](data-sources.md#verified-local-downloads--m22).
     Names are compared with their case, although Spark resolves names without case by default,
     so a file with `airport_fee` in place of `Airport_fee` is blocked.
 - The zone lookup is missing, or its SHA-256 differs from
