@@ -62,7 +62,7 @@ this table accurate. Consumers depend only on what the interface states.
 | I2 | `exo1` to local disk | Repository-root `data/raw/`, overridable through `RAW_DIR`. Original filenames and bytes, with adjacent version 1 JSON provenance sidecars recording URLs, timestamps, size, SHA-256, schemas, row count, and verification runtimes. Downloads are promoted after a complete local Spark read. Normal reruns verify and reuse matching pairs, while explicit refresh replaces them and retains previous metadata. All staging artifacts are ignored by Git. See the [retrieval workflow](../exo1_data_retrieval/README.md). | M2.2 |
 | I3 | `exo1` to RustFS | Bucket `nyc-taxi`. Trip files at `s3a://nyc-taxi/nyc_raw/yellow_tripdata_YYYY-MM.parquet`, with the same keys and original bytes from both retrieval modes. Conditional creation prevents overwrites. Every created or reused object requires a remote SHA-256 read and complete Spark decoding. Local staging compares them with local provenance. Direct retrieval compares them with the committed [trip pins](../exo1_data_retrieval/src/main/resources/tlc-trip-pins.json). Versioned provenance and successful-run receipts live under `nyc_metadata/tlc/`, with direct-run receipts under `nyc_metadata/tlc/direct-runs/`. Later stages must not modify accepted objects. | M2.3, M2.4 |
 | I4 | RustFS to `exo2` | `exo2` reads the `nyc_raw/` objects of the requested months. | M3.2 |
-| I5 | `exo2` branch 1 to RustFS | Cleaned Parquet dataset at `s3a://nyc-taxi/nyc_cleaned/yellow_tripdata/`, partitioned by `source_month=YYYY-MM`. The [cleaned data contract](cleaned-data-contract.md) defines column names, types, validation rules, and quality flags. Rejected rows stay outside both branch outputs, at `s3a://nyc-taxi/nyc_quarantine/yellow_tripdata/` with the same partitioning. | M3.1 (contract), M3.3 (output) |
+| I5 | `exo2` branch 1 to RustFS | Cleaned Parquet dataset at `s3a://nyc-taxi/nyc_cleaned/yellow_tripdata/`, partitioned by `source_month=YYYY-MM`. The [cleaned data contract](cleaned-data-contract.md) defines column names, types, validation rules, and quality flags. Rejected rows stay outside both branch outputs, at `s3a://nyc-taxi/nyc_quarantine/yellow_tripdata/` with the same partitioning. | M3.1 (contract), M3.2 (quarantine), M3.3 (output) |
 | I6 | `exo3` to PostgreSQL | Database `nyc_taxi`, schema `dw`. Scripts `exo3_sql_olap/creation.sql` then `exo3_sql_olap/insertion.sql`. Tables and constraints follow the model chosen in M4.1. | M4.2 |
 | I7 | `exo2` branch 2 to PostgreSQL | JDBC writes into the existing `dw` tables only. Branch 2 never creates or alters tables. | M4.3 |
 | I8 | PostgreSQL to `exo4` | Read-only access to `dw` with the connection settings below. Analytical queries are stored in `exo3_sql_olap/`. | M5.2 (connection), M4.4 (queries) |
@@ -144,7 +144,7 @@ These requirements apply to every stage. They follow from the repeatable executi
 M2.4 and the full reproduction in M8.1. Each owner task implements them, and M8.1 verifies them.
 
 - A month is written `YYYY-MM` in configuration and file names.
-- Rerunning a stage for a month must not duplicate data in `nyc_cleaned/` or in the warehouse.
+- Rerunning a stage for a month must not duplicate data in `nyc_cleaned/`, in `nyc_quarantine/`, or in the warehouse.
 - Raw objects in `nyc_raw/` must not be modified after retrieval.
 
 ## Decisions
