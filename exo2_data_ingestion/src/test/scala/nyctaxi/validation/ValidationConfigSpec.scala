@@ -18,9 +18,21 @@ class ValidationConfigSpec extends AnyFunSuite {
     }
 
     test("local and standalone cluster masters are accepted, malformed masters are rejected") {
-        for (master <- Vector("local", "local[4]", "local[*]", "spark://spark-master:7077"))
-            assert(ValidationConfig.parse(Map("SPARK_MASTER" -> master)).master == master)
-        for (master <- Vector("", "yarn", "local[0]", "local[2,3]", "spark://host", "spark://a:1,b:1"))
-            intercept[IllegalArgumentException](ValidationConfig.parse(Map("SPARK_MASTER" -> master)))
+        val local = Vector("local", "local[4]", "local[*]")
+        for (master <- local ++ Vector("spark://spark-master:7077", "spark://host:65535"))
+            assert(ValidationConfig.parse(Map("SPARK_MASTER" -> master), submitted = true).master == master)
+        val rejected = Vector("", "yarn", "local[0]", "local[2,3]", "spark://host", "spark://a:1,b:1")
+        for (master <- rejected :+ "spark://host:65536") intercept[IllegalArgumentException](
+            ValidationConfig.parse(Map("SPARK_MASTER" -> master), submitted = true)
+        )
+    }
+
+    test("a cluster master outside spark-submit is rejected before any storage access") {
+        assert(!ValidationConfig.launchedBySparkSubmit)
+        val error = intercept[IllegalArgumentException](
+            ValidationConfig.parse(Map("SPARK_MASTER" -> "spark://localhost:7077"))
+        )
+        assert(error.getMessage.contains("requires spark-submit inside the Compose network"))
+        assert(ValidationConfig.parse(Map("SPARK_MASTER" -> "local[2]")).master == "local[2]")
     }
 }

@@ -14,14 +14,29 @@ final case class ValidationConfig(months: Vector[Month], master: String, storage
 
 object ValidationConfig {
     private val localMaster = "local(?:\\[(?:\\*|[1-9][0-9]*)\\])?"
-    private val clusterMaster = "spark://[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?:[1-9][0-9]{0,4}"
+    private val clusterMaster = "spark://[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?:([1-9][0-9]{0,4})".r
 
-    /** Reads TAXI_MONTHS (default all three), SPARK_MASTER (default local[2]), and the S3 settings. */
-    def parse(values: Map[String, String]): ValidationConfig = {
+    /** True in a driver launched by spark-submit, which sets the deploy mode as a system property. */
+    def launchedBySparkSubmit: Boolean = sys.props.contains("spark.submit.deployMode")
+
+    /** Reads TAXI_MONTHS (default all three), SPARK_MASTER (default local[2]), and the S3 settings.
+      * A standalone cluster master is accepted only in a driver launched by spark-submit.
+      */
+    def parse(values: Map[String, String], submitted: Boolean = launchedBySparkSubmit): ValidationConfig = {
         val master = values.getOrElse("SPARK_MASTER", "local[2]")
+        val cluster = master match {
+            case clusterMaster(port) => port.toInt <= 65535
+            case _ => false
+        }
         require(
-            master.matches(localMaster) || master.matches(clusterMaster),
+            master.matches(localMaster) || cluster,
             "SPARK_MASTER must be local, local[N], local[*], or spark://host:port"
+        )
+        // LIMIT: from sbt or runMain, workers cannot reach the driver and lack this application and S3A,
+        // so executors never register. Only spark-submit inside the Compose network provides both.
+        require(
+            !cluster || submitted,
+            "SPARK_MASTER=spark://host:port requires spark-submit inside the Compose network"
         )
         ValidationConfig(months(values), master, StorageSettings.parse(values))
     }
