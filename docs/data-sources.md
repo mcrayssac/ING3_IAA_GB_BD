@@ -243,6 +243,64 @@ implementations were not tested. See the
 [direct retrieval guide](../exo1_data_retrieval/docs/direct-retrieval.md) for
 commands, interruption behavior, and the cluster profile.
 
+## Verified Shared Validation — M3.2
+
+On **2026-12-07**, `validate` applied version 1 of the
+[cleaned data contract](cleaned-data-contract.md) to the three raw objects of
+`nyc-taxi`. It ran with `local[2]` on the host, then through `spark-submit` on the
+Compose cluster. Both runs gave the same counts for each month, and they equal the
+[measured baseline](cleaned-data-contract.md#measured-baseline) of the contract.
+
+| Result | 2026-05 | 2026-06 | 2026-07 |
+|---|---:|---:|---:|
+| Schema variant | A | B | B |
+| Rows read and accepted | 4,090,836 | 3,837,248 | 3,530,109 |
+| Rows rejected | 0 | 0 | 0 |
+| `dropoff_before_pickup` | 0 | 1 | 1 |
+| `pickup_outside_source_month` | 14 | 17 | 46 |
+| `above_review_marker:trip_distance` | 64 | 67 | 61 |
+| Every other flag | 0 | 0 | 0 |
+| Flex Fare rows, each with the five NULLs | 955,371 | 1,013,500 | 969,727 |
+
+The SHA-256 recorded in each summary equals the value listed above for the same
+file. The summaries are:
+
+```text
+s3a://nyc-taxi/nyc_metadata/tlc/validation/v1/source_month=2026-05/summary.json
+s3a://nyc-taxi/nyc_metadata/tlc/validation/v1/source_month=2026-06/summary.json
+s3a://nyc-taxi/nyc_metadata/tlc/validation/v1/source_month=2026-07/summary.json
+```
+
+Unlike receipts, summaries are replaced by each replay. Those of May and July come
+from the cluster run and record the endpoint `http://rustfs:9000`. The June summary
+comes from a later `validate 2026-06` on the host and records
+`http://localhost:9000`. That replay changed only the two June objects.
+
+An independent Python reader using boto3 listed keys, sizes, ETags, last-modified
+values, and pending multipart uploads before and after the runs. The 13 earlier
+objects did not change, and full downloads of the three raw objects kept their
+SHA-256. The bucket gained 6 objects, the three summaries and one quarantine file
+per month. A PyArrow reader found no row in these files and the expected source
+columns. No staging data, pending multipart upload, or `nyc_cleaned/` object exists.
+
+In a disposable bucket, SIGINT stopped replays of two months on the host and on the
+cluster. Each run exited with status 130 in less than a second, after a report that
+listed both months. The interrupted month kept its previous summary and quarantine file.
+
+All **118 ordinary Scala tests**, all **5 explicit RustFS integration tests**, and
+the **3 real-data tests** of the module passed. The real-data tests also compared
+each amount before and after its conversion to decimal, and every sum and NULL count
+was identical.
+
+The verified platform was **macOS 26.5 ARM64** with host **JDK 21.0.6** and
+**JDK 21.0.11** in the Spark containers. It used **Scala 2.13.18**, **sbt 2.0.9**,
+**Spark 4.2.0**, **Hadoop S3A 3.5.0**, **AWS SDK 2.35.4**, **RustFS 1.0.0**, and
+**Docker Engine 29.7.2**. These months contain no rejected row, so a nonempty
+quarantine was only exercised with generated rows. Other platforms and storage
+implementations were not tested. See the
+[validation guide](../exo2_data_ingestion/README.md) for commands, replay, and the
+summary format.
+
 ## Yellow-Taxi Dictionary
 
 The one-page PDF opens and identifies itself as the yellow-taxi dictionary.
