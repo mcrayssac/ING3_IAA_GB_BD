@@ -34,24 +34,26 @@ Some failures make a whole month unreliable. The month is then blocked before ei
 writes, and it stays blocked until the cause is fixed or this contract is updated. A month
 is blocked in these cases:
 
-- An expected column is missing, renamed, or has an incompatible type. The absence of
-    `request_source` in variant A is the only exception.
-- The file has an added column that has not been reviewed.
-- The meaning of a published field is uncertain, for example when it is unclear whether
-    `total_amount` includes a new fee.
+- The set of column names and the Spark type of each column match no accepted variant. The
+    types are those of the [source catalog](data-sources.md#verified-local-downloads--m22).
+    Names are compared with their case, although Spark resolves names without case by default,
+    so a file with `airport_fee` in place of `Airport_fee` is blocked.
 - The zone lookup is missing, or its SHA-256 differs from
     `1a99e105092230f8620f301edcca7f80d3080642ff404d28ed957d3fa222c8ed`.
 - A `LocationID` occurs more than once in the lookup, which could multiply trips and receipts.
 
-An added descriptive column is accepted only after a review confirms that it does not change
-the meaning of the published fields. The review records its name and type as a new variant
-in the table above. The column stays in the raw file and enters neither version 1 output.
-A NULL inside an existing column is not a schema change.
+A blocked schema is reviewed against the TLC dictionary before the month runs again. If the
+meaning of every published field is unchanged, for example when `total_amount` includes no new
+fee, the review records the schema as a new variant in the table above. A column added after
+version 1 stays in the raw file and enters neither version 1 output. Otherwise the change
+requires a new contract version. A NULL inside an existing column is not a schema change.
 
 ## Published Row
 
-Types are Spark logical types. Every field is nullable except `quality_flags` and
-`source_month`. Names follow the TLC dictionary, so `Airport_fee` is the only renamed field.
+Types are Spark logical types. Every field may be NULL except `quality_flags` and
+`source_month`, which never are. This guarantees values, not schema nullability: Spark reads
+every Parquet column back as nullable, and `source_month` exists only in the partition path.
+Names follow the TLC dictionary, so `Airport_fee` is the only renamed field.
 Rows and grouped names follow the published column order.
 
 | Source field | Published field | Type | Unit or domain | Rule |
@@ -73,8 +75,8 @@ Rows and grouped names follow the published column order.
 | `cbd_congestion_fee` | Same name | decimal(12,2) | US dollars, signed | Money rule |
 | `request_source` | Same name | string | Open vocabulary | Kept, NULL for every variant A row |
 | Derived | `trip_duration_seconds` | double | Elapsed seconds, 0 or more | [Duration rule](#time-and-duration) |
-| Derived | `quality_flags` | array\<string\>, not null | [Flag identifiers](#quality-flags) | Sorted, distinct, may be empty |
-| Source filename | `source_month` | string, not null | `YYYY-MM` | Partition column |
+| Derived | `quality_flags` | array\<string\>, never NULL | [Flag identifiers](#quality-flags) | Sorted in code-point order, distinct, may be empty |
+| Source filename | `source_month` | string, never NULL | `YYYY-MM` | Partition column |
 
 ## Field Rules
 
@@ -106,7 +108,7 @@ published as NULL with an `out_of_range` flag. If it also has a fraction of a ce
 both flags. The largest absolute amount in the three files is 7,053.50.
 
 `total_amount` is the total reported by the source. It is neither rebuilt from its components
-when it is missing nor corrected when their sum differs. Such differences occur in 18 % of the
+when it is missing nor corrected when their sum differs. Such differences occur in 18% of the
 rows with all nine components, and their cause is not established. A valid total remains usable
 when a component is not. A negative amount is kept, and it does not prove a refund by itself.
 
@@ -132,7 +134,7 @@ Pickup and drop-off zones are checked independently against the
 [zone lookup](data-sources.md#taxi-zone-lookup). An unmatched key keeps its value and receives
 a flag. A missing key stays NULL, which marks it as not supplied. Zones 264 (Unknown) and 265
 (Outside of NYC) are official rows of the lookup. They match like any other zone and never
-replace a missing or unmatched key.
+replace a missing or unmatched key. They are not geographic zones and have no zone boundary.
 
 ### Time and Duration
 
@@ -140,9 +142,12 @@ The source timestamps are New York wall-clock times without an offset. They are 
 recorded. The `America/New_York` time zone serves only to find the instant behind each one and
 measure the time elapsed between them.
 
-A time in the repeated autumn hour matches two instants, and a time in the skipped spring hour
-matches none. The recorded value is kept with a flag. No offset is chosen and the time is not
-shifted. May, June, and July 2026 contain no clock change.
+A time in the repeated autumn hour, from 01:00 inclusive to 02:00 exclusive, matches two
+instants. A time in the skipped spring hour, from 02:00 inclusive to 03:00 exclusive, matches
+none. The Java rules of `America/New_York` give these times two valid offsets and no valid
+offset. The recorded value is kept with a flag. No offset is chosen and the time is not shifted,
+although Spark's `convert_timezone` silently resolves both cases. May, June, and July 2026
+contain no clock change.
 
 `trip_duration_seconds` follows these rules:
 
@@ -195,8 +200,9 @@ took place.
 
 Any other row is rejected and kept in quarantine, outside both business outputs. A quarantined
 row holds the source columns with their source values and types, `source_month`, and
-`rejection_reasons` (array\<string\>). The reasons are every flag raised on the row plus
-`no_usable_trip_information`.
+`rejection_reasons` (array\<string\>, never NULL). The reasons are every flag raised on the row
+plus `no_usable_trip_information`, sorted in code-point order and distinct like `quality_flags`.
+M3.2 writes the quarantine.
 
 For each source month, rows read equal rows accepted plus rows rejected. A rejected row counts
 once, whatever its number of reasons, and a flag never removes a row. The validation summary of
@@ -237,6 +243,8 @@ they are duplicates, so a replay never deduplicates on field values.
 - A breakdown by code counts missing, documented, and unrecognized codes separately.
 - A zone-to-zone flow needs both keys matched in the lookup. A trip with one matched key still
     counts for that zone.
+- Maps and distances between zones leave out zones 264 and 265. A breakdown by zone shows them
+    apart from the geographic zones.
 - Activity by month uses the pickup timestamp, not `source_month`.
 
 M6.1 chooses the prediction target, the features available at inference time, and any filter
@@ -268,7 +276,7 @@ fields that are not listed hold ordinary valid values unless stated otherwise.
 | Undocumented code, synthetic | `RatecodeID` 42 | `RatecodeID` 42 | `unrecognized_code:RatecodeID` | Accepted |
 | Two flags, synthetic | Distance -2.5, drop-off zone 999, total 18.50 | Distance NULL, `DOLocationID` 999, total 18.50 | `negative:trip_distance`, `unrecognized_zone:DOLocationID` | Accepted |
 | No trip information, synthetic | `VendorID` 2, every other field NULL | Nothing in either output | `no_usable_trip_information` | Rejected once |
-| Several reasons, synthetic | `VendorID` 2, distance -1, drop-off zone 999, every other field NULL | Nothing in either output | `negative:trip_distance`, `unrecognized_zone:DOLocationID`, `no_usable_trip_information` | Rejected once |
+| Several reasons, synthetic | `VendorID` 2, distance -1, drop-off zone 999, every other field NULL | Nothing in either output | `negative:trip_distance`, `no_usable_trip_information`, `unrecognized_zone:DOLocationID` | Rejected once |
 
 ## Measured Baseline
 
@@ -293,7 +301,7 @@ describe these files and guarantee nothing about other TLC releases. Counts can 
 | Pickup zone 264 | 4,734 | 4,175 | 3,828 | 12,737 |
 | Pickup zone 265 | 1,752 | 2,394 | 2,372 | 6,518 |
 
-Flex Fare rows are 25.65 % of the total. Apart from their five fields and `request_source`, no
+Flex Fare rows are 25.65% of the total. Apart from their five fields and `request_source`, no
 field contains a NULL. No distance or passenger count is negative, no number is nonfinite, and
 every amount is cent-representable. All codes are documented and all zone keys are in the lookup.
 `payment_type` 5 occurs on two June rows, and 6 never occurs. The observed `request_source` codes

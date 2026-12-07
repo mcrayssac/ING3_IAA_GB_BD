@@ -15,13 +15,31 @@ class DirectConfigSpec extends AnyFunSuite {
     }
 
     test("local and standalone cluster masters are accepted, malformed masters are rejected") {
-        val accepted =
-            Vector("local", "local[4]", "local[*]", "spark://spark-master:7077", "spark://10.0.0.5:7077")
-        for (master <- accepted) assert(DirectConfig.parse(Map("SPARK_MASTER" -> master)).master == master)
+        val accepted = Vector(
+            "local",
+            "local[4]",
+            "local[*]",
+            "spark://spark-master:7077",
+            "spark://10.0.0.5:7077",
+            "spark://host:65535"
+        )
+        for (master <- accepted)
+            assert(DirectConfig.parse(Map("SPARK_MASTER" -> master), submitted = true).master == master)
         val rejected = Vector("", "yarn", "local[0]", "spark://", "spark://host", "spark://host:port")
-        val malformed = Vector("spark://a:7077,b:7077", "spark://-host:7077", "http://host:7077")
-        for (master <- rejected ++ malformed)
-            intercept[IllegalArgumentException](DirectConfig.parse(Map("SPARK_MASTER" -> master)))
+        val malformed =
+            Vector("spark://a:7077,b:7077", "spark://-host:7077", "http://host:7077", "spark://host:65536")
+        for (master <- rejected ++ malformed) intercept[IllegalArgumentException](
+            DirectConfig.parse(Map("SPARK_MASTER" -> master), submitted = true)
+        )
+    }
+
+    test("a cluster master outside spark-submit is rejected before any network access") {
+        assert(!DirectConfig.launchedBySparkSubmit)
+        val error = intercept[IllegalArgumentException](
+            DirectConfig.parse(Map("SPARK_MASTER" -> "spark://localhost:7077"))
+        )
+        assert(error.getMessage.contains("requires spark-submit inside the Compose network"))
+        assert(DirectConfig.parse(Map("SPARK_MASTER" -> "local[2]")).master == "local[2]")
     }
 
     test("invalid months and storage settings are rejected without echoing credentials") {
