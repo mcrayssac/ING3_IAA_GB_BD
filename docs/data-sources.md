@@ -271,17 +271,18 @@ s3a://nyc-taxi/nyc_metadata/tlc/validation/v1/source_month=2026-06/summary.json
 s3a://nyc-taxi/nyc_metadata/tlc/validation/v1/source_month=2026-07/summary.json
 ```
 
-Unlike receipts, summaries are replaced by each replay. Those of May and July come
-from the cluster run and record the endpoint `http://rustfs:9000`. The June summary
-comes from a later `validate 2026-06` on the host and records
-`http://localhost:9000`. That replay changed only the two June objects.
+Unlike the exercise 1 receipts, summaries are replaced by each replay. On that date,
+those of May and July came from the cluster run and recorded the endpoint
+`http://rustfs:9000`. The June summary came from a later `validate 2026-06` on the host
+and recorded `http://localhost:9000`. That replay changed only the two June objects.
 
 An independent Python reader using boto3 listed keys, sizes, ETags, last-modified
 values, and pending multipart uploads before and after the runs. The 13 earlier
 objects did not change, and full downloads of the three raw objects kept their
 SHA-256. The bucket gained 6 objects, the three summaries and one quarantine file
 per month. A PyArrow reader found no row in these files and the expected source
-columns. No staging data, pending multipart upload, or `nyc_cleaned/` object exists.
+columns. On that date, no staging data, pending multipart upload, or `nyc_cleaned/`
+object existed.
 
 In a disposable bucket, SIGINT stopped replays of two months on the host and on the
 cluster. Each run exited with status 130 in less than a second, after a report that
@@ -300,6 +301,191 @@ quarantine was only exercised with generated rows. Other platforms and storage
 implementations were not tested. See the
 [validation guide](../exo2_data_ingestion/README.md) for commands, replay, and the
 summary format.
+
+## Verified Cleaned Publication — M3.3
+
+On **2026-12-08**, `validate --publish-cleaned` wrote the accepted rows of the three raw
+objects to `nyc_cleaned/` in `nyc-taxi`. It ran with `local[2]` on the host, then through
+`spark-submit` on the Compose cluster. An independent Python reader using PyArrow
+measured the published files after each of these two runs. Both measures gave the values
+below. The row and flag counts equal the
+[measured baseline](cleaned-data-contract.md#measured-baseline) of the contract.
+
+| Result | 2026-05 | 2026-06 | 2026-07 |
+|---|---:|---:|---:|
+| Rows published | 4,090,836 | 3,837,248 | 3,530,109 |
+| `dropoff_before_pickup` | 0 | 1 | 1 |
+| `pickup_outside_source_month` | 14 | 17 | 46 |
+| `above_review_marker:trip_distance` | 64 | 67 | 61 |
+| Every other flag | 0 | 0 | 0 |
+| `request_source` NULL | Every row | 2,824,068 | 2,560,692 |
+| Sum of `total_amount`, in US dollars | 124,709,721.43 | 117,093,902.13 | 106,056,209.55 |
+
+The dataset holds **11,458,193 rows**, and `quality_flags` is never NULL. `total_amount`
+has no NULL and equals the raw files exactly, in cents. The other nine amounts match the
+raw files in sum and NULL count. Every file has the 23 columns in contract order with the
+expected types, and its timestamps are microseconds without a time zone. Read from the
+dataset root, `source_month` comes last as a string. Selecting May and July returns no
+June row.
+
+Before the runs, the bucket held 19 objects, with no pending multipart upload and no
+`nyc_cleaned/` object. Four runs followed in this order, and each exited with status 0:
+
+1. `validate --publish-cleaned` on the host added 6 cleaned files and 3 receipts. It
+    replaced the 3 quarantine files and rewrote the 3 summaries. Apart from `runtime`,
+    `completedAt`, and the quarantine file list, the summaries equal those of M3.2.
+2. `validate 2026-06 --publish-cleaned` on the host replaced the 2 cleaned files and the
+    quarantine file of June, and rewrote its 2 markers. The other 23 of the 28 objects
+    kept their keys, sizes, ETags, and last-modified values. June held the same rows in
+    the same order.
+3. `validate 2026-06` on the host replaced only the quarantine file and the summary of
+    June. Its cleaned files and its receipt kept their keys, sizes, ETags, and
+    last-modified values.
+4. `spark-submit` with `--publish-cleaned` on the cluster replaced the cleaned and
+    quarantine files of the three months and rewrote the 6 markers. One worker finished
+    62 tasks and the other 55. A full-row comparison with the files written on the host
+    found identical rows for the three months.
+
+Runs 2 and 3 were each executed twice, because the first pass had no object snapshot
+between them. The results above come from the second pass.
+
+After every run, the [two markers](../exo2_data_ingestion/README.md#reading-a-cleaned-month)
+of each month agreed, and each receipt listed exactly the stored files with their sizes.
+The 13 raw, reference, and exercise 1 metadata objects kept their ETags and last-modified
+values throughout.
+
+The same rows take a different number of files on the host and on the cluster:
+
+| Cleaned files | 2026-05 | 2026-06 | 2026-07 |
+|---|---:|---:|---:|
+| Bytes from the first host run, 2 files per month | 91,909,602 | 86,211,405 | 80,572,478 |
+| Bytes from the cluster run, 4 files per month | 90,976,973 | 85,464,946 | 79,951,306 |
+
+The bucket now holds the 12 files of the cluster run, **256,393,225 bytes** in total, and
+no staging object, directory marker, or pending multipart upload. The markers of this run
+record the endpoint `http://rustfs:9000`. The receipts are:
+
+```text
+s3a://nyc-taxi/nyc_metadata/tlc/cleaned/v1/source_month=2026-05/publication.json
+s3a://nyc-taxi/nyc_metadata/tlc/cleaned/v1/source_month=2026-06/publication.json
+s3a://nyc-taxi/nyc_metadata/tlc/cleaned/v1/source_month=2026-07/publication.json
+```
+
+Like summaries, these receipts are replaced by each publication of the month.
+
+All **140 ordinary Scala tests**, all **6 explicit RustFS integration tests**, and the
+**3 real-data tests** of the module passed. The real-data tests measure cleaned files
+read back from a temporary local directory.
+
+The verified platform was **macOS 26.5 ARM64** with host **JDK 21.0.6** and
+**JDK 21.0.11** in the Spark containers. It used **Scala 2.13.18**, **sbt 2.0.9**,
+**Spark 4.2.0**, **Hadoop S3A 3.5.0**, **RustFS 1.0.0**, and **Docker Engine 29.7.2**. The
+independent reader used **Python 3.14.7**, **PyArrow 26.0.1**, and **boto3 1.44.20**.
+
+### Interruption, Storage Failure, and Simultaneous Runs
+
+The same day, further trials ran on a disposable RustFS 1.0.0 container, separate from
+the Compose stack and with its own volume and bucket. It held the real May and June raw
+objects and the zone lookup, with the documented SHA-256 values. The application ran with
+`local[2]` in a JVM launched directly with `java`, with the options of the sbt launch, so
+signals reached it and two processes could run at once.
+
+June was the target of every trial and May the witness. An independent PyArrow reader
+compared the cleaned rows with a reference publication through a SHA-256 over the sorted
+rows. The 5 objects of May kept their keys, sizes, ETags, and last-modified values after
+every trial. The 34 objects of `nyc-taxi` had the same values before and after the
+campaign, with no pending multipart upload.
+
+The two modes first passed on this instance, with exit status 0. `validate 2026-06` left
+the 2 cleaned files and the receipt of June unchanged. With `--publish-cleaned`, the same
+command published the reference rows. Its receipt listed exactly the stored files, and its
+row count equaled the summary.
+
+**Ctrl-C.** SIGINT was sent twice while June was being staged, before its summary was
+withdrawn. Both runs printed this line and exited with status 130, 0.13 and 0.35 seconds
+after the signal:
+
+```text
+2026-06: INTERRUPTED previous result unchanged, summary nyc_metadata/tlc/validation/v1/source_month=2026-06/summary.json
+```
+
+The two markers and the public files of June did not change. Both trials left one
+quarantine file and empty directory markers in staging. The second one also left a pending
+multipart upload, which object listings do not show. Another pending upload, created on
+purpose, survived 45 idle seconds and a run without `--publish-cleaned`. The next run with
+the flag removed it. After each trial, the next `validate 2026-06 --publish-cleaned` exited
+with status 0, published the reference rows, and left nothing in staging.
+
+**Storage failure.** The container was killed twice after both June markers were
+withdrawn. The first kill came while the old quarantine files were being removed. The
+second came while the first new cleaned file was being copied, after the old cleaned files
+were gone. Both runs reported June as `FAILED` and exited with status 1, about 0.2 seconds
+after the kill. The line gave the storage error and no credential was printed:
+
+```text
+Unable to execute HTTP request: The target server failed to respond (SDK Attempt Count: 2)
+```
+
+After the restart, June had neither a summary nor a receipt. Its old public files were
+intact after the first kill, and its cleaned partition was empty after the second. Staging
+held the 2 cleaned files, with the quarantine file after the first kill. In both cases,
+`validate 2026-06` restored the summary, wrote no receipt, and touched no cleaned object.
+`validate 2026-06 --publish-cleaned` then restored the month. The markers agreed, the rows
+equaled the reference, and nothing was left in staging.
+
+**Simultaneous runs.** Two runs of `validate 2026-06 --publish-cleaned` overlapped in four
+trials. In the last three, one process was held at an observed step.
+
+| Second run | Status of the two runs | June afterwards |
+|---|---|---|
+| Started at the same time | One `OK`, one `FAILED` | Markers agree, and the receipt lists the stored files |
+| Entered while the first one staged | Both `FAILED` | Old public files, no marker, 2 cleaned files and 1 quarantine file in staging |
+| Entered while the first one replaced the partitions | One `OK`, one `FAILED` | Markers agree, and the receipt lists the stored files |
+| Ran to its end while the first one was held between its verification and its markers | Both `OK` | Markers agree, but the receipt lists files that are no longer stored |
+
+In the first and third trials, the failed run could not delete the shared staging
+directory:
+
+```text
+requirement failed: Could not delete nyc_quarantine/_staging_2026-06/
+```
+
+In the second trial, one run found that its staging directory "no longer holds the checked
+files". The other failed while writing, because the staging commit of a run cancels the
+pending uploads of the shared staging directory.
+
+In the fourth trial, the first run was held for 49 seconds. In a normal run, this window
+lasts milliseconds. June ended with the files of the second run and both markers of the
+first. The markers agreed, so comparing them showed no problem. The quarantine list of the
+summary was wrong in the same way as the receipt. Comparing the `objects` of the receipt
+with the files stored in the partition detects this case. The two markers alone do not. The
+[reader rule](../exo2_data_ingestion/README.md#reading-a-cleaned-month) includes this
+comparison.
+
+The cleaned rows equaled the reference in the first, third, and fourth trials. After the
+fourth one, a single `validate 2026-06 --publish-cleaned` exited with status 0 and restored
+June. The markers agreed, the receipt listed exactly the stored files, the rows equaled the
+reference, and nothing was left in staging. These trials show what can happen. They do not
+make simultaneous runs of a month supported.
+
+### Limits
+
+- Ctrl-C after the markers are withdrawn was not tested on RustFS. Ordinary tests cover it
+    on a local file system.
+- The kills made requests fail at once. A storage that stops answering without closing its
+    connections was not tested, so timeouts were not exercised.
+- The trials on the disposable container all ran with `local[2]`, never on the Spark
+    cluster.
+- Every run read the same raw file, so no trial could produce wrong rows behind valid
+    markers.
+- The real May and June files hold no identical rows. Only generated rows prove that
+    duplicates are kept.
+- A month without accepted rows was not published to RustFS, and no real month has a
+    rejected row.
+- HTTPS endpoints, other storage, and other operating systems were not tested.
+
+See the [validation guide](../exo2_data_ingestion/README.md) for commands, replay, and the
+receipt format.
 
 ## Yellow-Taxi Dictionary
 

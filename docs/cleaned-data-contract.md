@@ -221,9 +221,15 @@ s3a://nyc-taxi/nyc_quarantine/yellow_tripdata/source_month=YYYY-MM/
 ```
 
 `source_month` comes from the source filename, so each partition corresponds to exactly one raw
-file. Replaying a month replaces its cleaned partition and its quarantine partition, including
-when the new run rejects no row. Other months do not change. M4.3 defines how the warehouse
-reloads a month.
+file. Replaying a month replaces its quarantine partition, including when the new run rejects no
+row. With `--publish-cleaned`, it also replaces the cleaned partition. Other months do not change.
+M4.3 defines how the warehouse reloads a month.
+
+A verified cleaned partition has a publication receipt at
+`nyc_metadata/tlc/cleaned/v1/source_month=YYYY-MM/publication.json`. A cleaned month is usable
+only when this receipt and the validation summary both exist and agree, and when the receipt
+lists exactly the stored files. The
+[validation guide](../exo2_data_ingestion/README.md#reading-a-cleaned-month) details these checks.
 
 Identical source rows are all kept. The source has no trip identifier that would prove that
 they are duplicates, so a replay never deduplicates on field values.
