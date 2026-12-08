@@ -274,15 +274,66 @@ runs that wrote the month at the same time and left markers that agree over othe
 [One writer per month at a time](#replay-failure-and-interruption) stays the supported use.
 
 A summary alone never certifies a cleaned partition, because a run without
-`--publish-cleaned` writes a summary and no receipt. After the four checks, read the
-dataset root and select the months that passed:
+`--publish-cleaned` writes a summary and no receipt.
 
-```scala
-spark.read.parquet("s3a://nyc-taxi/nyc_cleaned/yellow_tripdata/")
-    .where("source_month IN ('2026-05', '2026-06')")
+The checks hold only at the moment they run. A replay of the month, even by a single
+writer, removes the old files before it moves the new ones, so a listing of the partition
+during that time can be empty or partial. A reader therefore reads exactly the files that
+the receipt lists, never the partition directory, and runs the four checks again after
+reading. If a listed file is missing, the read fails. If the receipt changed, the reader
+discards what it read. This Python example uses PyArrow only:
+
+```python
+import json
+
+import pyarrow.fs as pafs
+import pyarrow.parquet as pq
+
+BUCKET = "nyc-taxi"
+s3 = pafs.S3FileSystem(access_key="rustfsadmin", secret_key="rustfsadmin",
+                       endpoint_override="localhost:9000", scheme="http", region="us-east-1")
+
+
+def marker(key):
+    with s3.open_input_stream(f"{BUCKET}/{key}") as stream:
+        return json.loads(stream.read())
+
+
+def inputs(doc):
+    return doc["contractVersion"], doc["source"]["sha256"], doc["reference"]["lookupSha256"]
+
+
+def certified(month):
+    """Applies the four checks and returns the receipt. A missing marker raises FileNotFoundError."""
+    summary = marker(f"nyc_metadata/tlc/validation/v1/source_month={month}/summary.json")
+    receipt = marker(f"nyc_metadata/tlc/cleaned/v1/source_month={month}/publication.json")
+    listed = {f"{BUCKET}/{o['key']}": o["bytes"] for o in receipt["cleaned"]["objects"]}
+    selector = pafs.FileSelector(f"{BUCKET}/{receipt['cleaned']['partitionKey']}", recursive=True)
+    stored = {i.path: i.size for i in s3.get_file_info(selector) if i.type == pafs.FileType.File}
+    if (inputs(summary) != inputs(receipt) or summary["rows"]["accepted"] != receipt["cleaned"]["rows"]
+            or stored != listed):
+        raise ValueError(f"{month} is not usable")
+    return receipt
+
+
+def read_month(month):
+    """Reads exactly the listed files, then checks again. source_month comes from the paths."""
+    receipt = certified(month)
+    table = pq.read_table([f"{BUCKET}/{o['key']}" for o in receipt["cleaned"]["objects"]], filesystem=s3)
+    if certified(month) != receipt:
+        raise ValueError(f"{month} changed while it was read")
+    return table
 ```
 
-The result has the 24 published columns, which are the same for every month. The
+A Spark reader passes the listed files as `s3a://nyc-taxi/<key>` paths, and keeps
+`source_month` through the dataset root:
+
+```scala
+spark.read.option("basePath", "s3a://nyc-taxi/nyc_cleaned/yellow_tripdata/").parquet(files: _*)
+```
+
+In both cases, the result has the 24 published columns, with `source_month` last. PyArrow
+returns it as a dictionary-encoded string. The
 [rules for consumers](../docs/cleaned-data-contract.md#rules-for-consumers) explain how
 to use them.
 
@@ -479,8 +530,10 @@ on 7 December was 2.35.4.
 
 No real month has a rejected row, so a nonempty quarantine was only exercised with
 generated rows. The real May and June files hold no identical rows, so only generated rows
-prove that duplicates are kept. Ctrl-C after the markers are withdrawn, and a month without
-accepted rows, were only exercised by ordinary tests on a local file system.
+prove that duplicates are kept. A month without accepted rows was only exercised by ordinary
+tests on a local file system. Ctrl-C after the markers are withdrawn was exercised once on
+RustFS, during the review, as the
+[source catalog](../docs/data-sources.md#limits) records.
 
 The trials on the disposable container were not repeated on the Spark cluster. Every run
 read the same raw file, so wrong rows behind valid markers were not tested. Neither were a

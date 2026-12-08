@@ -155,7 +155,7 @@ on **8 December 2026**. Runs with `local[2]` and on the Compose cluster publishe
 **11,458,193 rows**, and an independent reader found the expected counts, flags, and
 amounts. A replay of June left every object of May and July unchanged. The
 [source catalog](data-sources.md#verified-cleaned-publication--m33) records the results,
-versions, and limitations. M3 stays the current stage until M3.3 is reviewed.
+versions, and limitations.
 
 ### M4. Warehouse and SQL Analytics — Exercises 3 and 2, Branch 2
 

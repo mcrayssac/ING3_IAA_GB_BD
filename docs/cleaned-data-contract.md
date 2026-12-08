@@ -329,3 +329,7 @@ and keeps the version.
 Adding a flag identifier also keeps the version, because existing flags and published values keep
 their meaning. Changing the condition of an existing flag changes a guarantee and requires a new
 version. This includes moving the 1,000-mile review marker.
+
+Making the replacement of a cleaned partition depend on `--publish-cleaned` and on a
+publication receipt also kept version 1. The published row did not change, and no cleaned
+partition had been written before M3.3.

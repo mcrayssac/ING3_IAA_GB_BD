@@ -470,8 +470,12 @@ make simultaneous runs of a month supported.
 
 ### Limits
 
-- Ctrl-C after the markers are withdrawn was not tested on RustFS. Ordinary tests cover it
-    on a local file system.
+- Ctrl-C after the markers are withdrawn was tested once on RustFS, during the review of
+    8 December 2026, in a disposable bucket of the Compose RustFS with `local[2]`. SIGINT
+    sent just after the June summary was withdrawn ended the run with status 130 after
+    0.12 seconds and the line `no summary, no valid result, replay the month`. Neither
+    marker remained, and the readers rejected the month. A replay with
+    `--publish-cleaned` restored it and left nothing in staging.
 - The kills made requests fail at once. A storage that stops answering without closing its
     connections was not tested, so timeouts were not exercised.
 - The trials on the disposable container all ran with `local[2]`, never on the Spark
