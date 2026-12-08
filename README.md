@@ -21,7 +21,8 @@ against pinned checksums and schemas, on the host or through `spark-submit` on
 the Spark cluster. M2 is complete. M3.1 defines version 1 of the cleaned data
 contract for the Spark ingestion job. M3.2 applies it to the raw files in RustFS,
 quarantines rejected rows, and publishes a validation summary for each month.
-M3.3, M4.1, and M6.1 are ready to start.
+M4.1 defines the business questions and the dimensional model of the warehouse.
+M3.3, M4.2, and M6.1 are ready to start.
 
 ## Project Structure
 
@@ -50,6 +51,9 @@ zone lookup details, and reference snapshot checksums and destinations.
 
 See the [cleaned data contract](docs/cleaned-data-contract.md) for the published
 columns, validation rules, quality flags, and handling of rejected rows.
+
+See the [dimensional model](docs/dimensional-model.md) for the business questions,
+warehouse tables, join policy, and column mapping.
 
 ## Setup
 

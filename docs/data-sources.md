@@ -350,7 +350,8 @@ The staged file parses into **265 rows**, with **265 unique, nonempty
 pickup and drop-off joins. `Borough` and `Zone` describe the location, while
 `service_zone` records its service-area category. The
 [cleaned data contract](cleaned-data-contract.md#codes-and-zones) defines how missing
-and unmatched keys are handled. Warehouse join policies remain part of M4.1.
+and unmatched keys are handled. The [dimensional model](dimensional-model.md#join-policy)
+defines the warehouse join policy.
 
 Preserve these special rows exactly as supplied:
 

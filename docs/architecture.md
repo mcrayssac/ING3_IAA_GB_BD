@@ -63,7 +63,7 @@ this table accurate. Consumers depend only on what the interface states.
 | I3 | `exo1` to RustFS | Bucket `nyc-taxi`. Trip files at `s3a://nyc-taxi/nyc_raw/yellow_tripdata_YYYY-MM.parquet`, with the same keys and original bytes from both retrieval modes. Conditional creation prevents overwrites. Every created or reused object requires a remote SHA-256 read and complete Spark decoding. Local staging compares them with local provenance. Direct retrieval compares them with the committed [trip pins](../exo1_data_retrieval/src/main/resources/tlc-trip-pins.json). Versioned provenance and successful-run receipts live under `nyc_metadata/tlc/`, with direct-run receipts under `nyc_metadata/tlc/direct-runs/`. Later stages must not modify accepted objects. | M2.3, M2.4 |
 | I4 | RustFS to `exo2` | `exo2` reads exactly `s3a://nyc-taxi/nyc_raw/yellow_tripdata_YYYY-MM.parquet` for each requested month, and the zone lookup of reference snapshot `20260919T204934Z` (I11). A missing object, another lookup checksum, a repeated `LocationID`, or a schema outside the contract variant of the month blocks the month before any object changes. See the [validation guide](../exo2_data_ingestion/README.md). | M3.2 |
 | I5 | `exo2` branch 1 to RustFS | Cleaned Parquet dataset at `s3a://nyc-taxi/nyc_cleaned/yellow_tripdata/`, partitioned by `source_month=YYYY-MM`. The [cleaned data contract](cleaned-data-contract.md) defines column names, types, validation rules, and quality flags. Rejected rows stay outside both branch outputs, at `s3a://nyc-taxi/nyc_quarantine/yellow_tripdata/` with the same partitioning. The validation summary of each month is written last, at `s3a://nyc-taxi/nyc_metadata/tlc/validation/v1/source_month=YYYY-MM/summary.json`. A month without a summary has no valid result. Rejected rows are staged under `s3a://nyc-taxi/nyc_quarantine/_staging_YYYY-MM/`, outside the dataset. A run that stops while it stages or replaces the partition can leave files there, and the next run of the month removes them before it stages. | M3.1 (contract), M3.2 (quarantine, summary), M3.3 (output) |
-| I6 | `exo3` to PostgreSQL | Database `nyc_taxi`, schema `dw`. Scripts `exo3_sql_olap/creation.sql` then `exo3_sql_olap/insertion.sql`. Tables and constraints follow the model chosen in M4.1. | M4.2 |
+| I6 | `exo3` to PostgreSQL | Database `nyc_taxi`, schema `dw`. Scripts `exo3_sql_olap/creation.sql` then `exo3_sql_olap/insertion.sql`. Tables and constraints follow the [dimensional model](dimensional-model.md) of M4.1. | M4.1 (model), M4.2 (scripts) |
 | I7 | `exo2` branch 2 to PostgreSQL | JDBC writes into the existing `dw` tables only. Branch 2 never creates or alters tables. | M4.3 |
 | I8 | PostgreSQL to `exo4` | Read-only access to `dw` with the connection settings below. Analytical queries are stored in `exo3_sql_olap/`. | M5.2 (connection), M4.4 (queries) |
 | I9 | RustFS to `exo4` and `exo5` | Read-only access to `nyc_cleaned/` following the I5 contract. | M5.1, M6.1 |
@@ -171,13 +171,13 @@ M2.4 and the full reproduction in M8.1. Each owner task implements them, and M8.
 | D8 | Each Python component is its own UV project | The exercise READMEs require UV for any Python component. |
 | D9 | The model artifact lives in `exo5_ml_prediction_service/models/` | Training and inference are separate scripts that exchange a saved model, as required by the assignment and M6.3. |
 | D10 | Dictionary and zone lookup snapshots live in `nyc_reference/tlc/<snapshot-id>/` in the RustFS bucket `nyc-taxi`. Snapshot IDs use UTC `YYYYMMDDTHHMMSSZ`. | Timestamped, unchanged references preserve provenance for contract design and warehouse reference data. Updates create new snapshots. Local staging is ignored by Git. |
+| D11 | The warehouse is a snowflake: one trip fact table, a zone dimension normalized into borough and service zone, a calendar, and four dictionary code dimensions. The [dimensional model](dimensional-model.md) of M4.1 defines it, and M4.2 creates it. | The assignment asks for snowflake tables, the zone lookup holds the only hierarchy of the reference data, and every business question counts or sums trips. |
 
 ## Open Points
 
 These points belong to later tasks and are not resolved here.
 
 - **M4.3** defines how the JDBC driver of `exo2` runs in the cluster profile. M3.2 settled the rest in the [validation guide](../exo2_data_ingestion/README.md#cluster-profile).
-- **M4.1** chooses a star, snowflake, or constellation model and justifies it in the report.
 - **M4.3** defines how a month is reloaded in the warehouse without duplicates.
 - **M5.1** chooses where the Marimo notebooks are stored.
 - **M5.2** selects the dashboard tool.
