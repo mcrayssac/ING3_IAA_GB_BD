@@ -1,6 +1,6 @@
 # Project Roadmap
 
-[![Detailed project Gantt showing 26 tasks across M1–M8 and illustrative dependency steps 00–10. As of 7 December 2026, M3.3, M4.2, and M6.1 are ready to start, and milestones M1 and M2 with tasks M1.1 to M1.3 and M2.1 to M2.4 are complete, as are tasks M3.1, M3.2, and M4.1. Optional extensions and three transversal activities remain on the roadmap.](diagrams/roadmap-gantt.svg)](diagrams/roadmap-gantt.svg)
+[![Detailed project Gantt showing 26 tasks across M1–M8 and illustrative dependency steps 00–10. As of 8 December 2026, M3.3, M4.3, and M6.1 are ready to start, and milestones M1 and M2 with tasks M1.1 to M1.3 and M2.1 to M2.4 are complete, as are tasks M3.1, M3.2, M4.1, and M4.2. Optional extensions and three transversal activities remain on the roadmap.](diagrams/roadmap-gantt.svg)](diagrams/roadmap-gantt.svg)
 
 [Editable Excalidraw source](diagrams/roadmap-gantt.excalidraw).
 
@@ -14,11 +14,12 @@ Build a reproducible pipeline using yellow taxi records for **May, June, and Jul
 
 The tasks below provide a basis for allocation between both collaborators. Each task has a stable ID, an expected output, and explicit prerequisites. A prerequisite's accepted output must be available before the dependent task can be completed. Planned dates, effort estimates, and owners remain unset.
 
-As of **7 December 2026**, **M1, M2, and tasks M3.1, M3.2, and M4.1 are complete**. M2 covers
+As of **8 December 2026**, **M1, M2, and tasks M3.1, M3.2, M4.1, and M4.2 are complete**. M2 covers
 source identification, local retrieval, RustFS publication, and direct retrieval.
 M3.1 defines the cleaned data contract, and M3.2 applies it to the raw files in Spark.
-M4.1 defines the business questions and the dimensional model of the warehouse.
-**M3.3, M4.2, and M6.1 are ready to start** because their prerequisites are complete.
+M4.1 defines the business questions and the dimensional model of the warehouse, and M4.2
+creates its tables and reference data in PostgreSQL.
+**M3.3, M4.3, and M6.1 are ready to start** because their prerequisites are complete.
 Ready does not mean implementation has begun. Completion and readiness labels in the
 Gantt record this status without changing its dependency steps. Other tasks remain
 uncompleted.
@@ -165,7 +166,15 @@ service zone, a generated calendar, and four dictionary code dimensions. It fixe
 join policy, the date and time policy, the logical schema, and the column mapping that
 M4.2 and M4.3 implement.
 
-**M4.2 is ready to start**. M4.2 provides `creation.sql` and `insertion.sql`. M4.3 applies warehouse transformations in memory within the shared Spark job, after the schema is available.
+**M4.2 is complete.** The [warehouse scripts](../exo3_sql_olap/README.md), accepted on
+**8 December 2026**, create the schema `dw` of `nyc_taxi` with its nine tables and named
+constraints, and insert the members of every dimension: 8 boroughs, 5 service zones, the
+265 zones of the reference snapshot, 20 dictionary codes, and 92 calendar days. Both
+scripts can run again on a loaded warehouse without changing an existing member or trip
+row. A test run on a disposable database passed **123 checks**, and the local `nyc_taxi`
+database holds the schema with an empty fact table.
+
+**M4.3 is ready to start**. M4.2 and M3.2 are complete. M4.3 applies warehouse transformations in memory within the shared Spark job and inserts trip rows into the existing schema.
 
 ### M5. Dashboard — Exercise 4
 
