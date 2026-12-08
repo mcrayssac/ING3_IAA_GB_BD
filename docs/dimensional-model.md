@@ -5,7 +5,7 @@ model that answers them. It is the output of roadmap task M4.1. It implements ve
 [cleaned data contract](cleaned-data-contract.md). It fixes the tables, columns, keys, reference
 members, and constraint intents that M4.2 writes in `creation.sql` and `insertion.sql`.
 
-[![Snowflake model of the dw schema. The fact table fact_trip holds one row per accepted trip of contract version 1, with its measures, its degenerate attributes, and an unrecognized companion column for each coded column. It references dim_date through pickup_date_key, dim_zone twice through pu_location_id and do_location_id, and dim_vendor, dim_ratecode, dim_payment_type, and dim_store_and_fwd. dim_zone references dim_borough and dim_service_zone. insertion.sql fills every dimension, and branch 2 appends rows to fact_trip only.](diagrams/m4-1-dimensional-model.svg)](diagrams/m4-1-dimensional-model.svg)
+[![Snowflake model of the dw schema. The fact table fact_trip holds one row per accepted trip of contract version 1, with its measures, its degenerate attributes, and an unrecognized companion column for each coded column. It references dim_date through pickup_date_key, dim_zone twice through pu_location_id and do_location_id, and dim_vendor, dim_ratecode, dim_payment_type, and dim_store_and_fwd. dim_zone references dim_borough and dim_service_zone. insertion.sql fills every dimension. Branch 2 writes fact_trip rows only, and a replay replaces the rows of one source month.](diagrams/m4-1-dimensional-model.svg)](diagrams/m4-1-dimensional-model.svg)
 
 [Editable Excalidraw source](diagrams/m4-1-dimensional-model.excalidraw).
 
@@ -37,7 +37,14 @@ their grouping. A grouping by a code, a zone, or the borough or service zone of 
 eligible trip, with missing and unrecognized values as separate groups. A grouping by `dim_date` or
 `pickup_hour` keeps the trips that have a value for it, and counts the others beside the result. A
 share divides by the eligible trips of its grouping, within the same month when the grouping holds
-a month.
+a month. A question that names its own denominator uses that one instead.
+
+A grouping by a `dim_date` attribute returns a row for every value that `dim_date` holds. When the
+grouping also holds a code, each code group with eligible trips returns a row for every month. BQ2
+returns every combination of weekday and hour from 0 to 23. In these groupings, a group without
+trips is not left out, and its counts and sums are zero. In any grouping, a mean or percentile over
+no trip is NULL, and so is a ratio whose denominator is zero. A sum over a group that has trips but
+no value is NULL, with coverage 0, because a missing amount is never read as zero.
 
 The coverage of a field is the share of the eligible trips of a group that hold a value:
 `count(<field>)::numeric / count(*)`. For a coded field, the value sits in the key column or in its
@@ -55,24 +62,24 @@ groups, using the predicates of the [join policy](#join-policy).
 | ID | Question | Measures | Grouped by | Eligible trips | Contract rule |
 |---|---|---|---|---|---|
 | BQ1 | How many trips start on each day and in each month of the study period? | Trips, `count(*)` | `dim_date.full_date`, then `dim_date.year_month` | `pickup_date_key` is not NULL. Trips without a date key are counted beside the result | Activity by month uses the pickup timestamp, not `source_month` |
-| BQ2 | On average, how many trips start in each hour of each day of the week? | Trips divided by the number of `dim_date` days with the same `iso_day_of_week`, both restricted to days whose `year_month` is a `source_month` of `fact_trip` | `dim_date.iso_day_of_week`, `day_name`, `is_weekend`, and `f.pickup_hour` | Same as BQ1 | Same as BQ1 |
+| BQ2 | On average, how many trips start in each hour of each day of the week? | Trips divided by the number of `dim_date` days with the same `iso_day_of_week`, both restricted to days whose `year_month` is a `source_month` of `fact_trip` | `dim_date.iso_day_of_week`, `day_name`, `is_weekend`, and `f.pickup_hour` | `pickup_date_key` is not NULL, and the `year_month` of its day is a `source_month` of `fact_trip`. Two separate counts stand beside the result: the trips without a date key, and the trips whose date key lies on a day outside those months. The trips of the result plus these two counts equal all trips of `fact_trip` | Same as BQ1 |
 | BQ3 | How many trips start and end in each zone, borough, and service zone? | Trips and their share of all trips, for each role | Pickup `dim_zone.location_id`, then pickup `dim_borough.borough_name`, then pickup `dim_service_zone.service_zone_name`, then the same three attributes of the drop-off zone | Every trip. Missing and unrecognized keys form two separate groups for each role | A trip with one matched key counts for that zone. Zones 264 and 265 are shown apart through `is_geographic` |
-| BQ4 | Which zone-to-zone and borough-to-borough flows carry the most trips? | Trips, mean `trip_distance`, and mean `total_amount`, each mean with its coverage, for every flow, ordered by trips descending | Pickup and drop-off zone, then pickup and drop-off borough | Both zone keys matched. Flows that involve 264 or 265 keep their trips and mean `total_amount`, have no mean `trip_distance`, and are shown apart through `is_geographic`. Maps leave them out | A flow needs both keys matched in the lookup |
-| BQ5 | How many trips start or end at JFK, LaGuardia, and Newark, and what airport fees do they report? | Trips, and `sum(airport_fee)` and mean `total_amount`, each with its coverage | Airport zone and role, then airport zone, role, and `dim_ratecode.ratecode_name` | The pickup or drop-off zone has the service zone `Airports` or `EWR` | A sum whose coverage is below 1 is labeled incomplete. Rate codes count missing, documented, and unrecognized values apart |
+| BQ4 | Which zone-to-zone and borough-to-borough flows carry the most trips? | Trips, mean `trip_distance`, and mean `total_amount`, each mean with its coverage, for every flow, ordered by trips descending. Beside each mean `trip_distance`, the number of trips carrying `above_review_marker:trip_distance` | Pickup and drop-off `dim_zone.location_id`, then pickup and drop-off `dim_borough.borough_name`. `zone_name` only labels the zones, because it is not unique: two zones are named `Corona` | Both zone keys matched. Flows that involve 264 or 265 keep their trips and mean `total_amount`, have no mean `trip_distance`, and are shown apart through `is_geographic`. Maps leave them out | A flow needs both keys matched in the lookup |
+| BQ5 | How many trips start or end at JFK, LaGuardia, and Newark, and what airport fees do they report? | Trips, and `sum(airport_fee)` and mean `total_amount`, each with its coverage | Airport zone and role, then airport zone, role, and `dim_ratecode.ratecode_name`, then one total over all eligible trips, each counted once | The pickup or drop-off zone has the service zone `Airports` or `EWR`. A trip counts once in each role whose zone is an airport, so a trip between two airports, or inside one, counts in a pickup row and in a drop-off row. Pickup and drop-off rows overlap and are never added together | `airport_fee` is the fee recorded on the trip, and the [dictionary](data-sources.md#yellow-taxi-dictionary) defines it for pickups at LaGuardia and JFK only. A drop-off row reports the fees of the trips that end there and does not attribute them to the drop-off. A sum whose coverage is below 1 is labeled incomplete. Rate codes count missing, documented, and unrecognized values apart |
 | BQ6 | What do passengers pay per month, per pickup hour, and per pickup borough, and how does the total split into its components? | `sum()` of each of the ten amounts, each with its coverage | `dim_date.year_month`, then `f.pickup_hour`, then pickup `dim_borough.borough_name` | Every trip, under the grouping rules above | `total_amount` is the reported total and excludes cash tips. It is never rebuilt from its components. A sum whose coverage is below 1 is labeled incomplete. Negative amounts are included |
 | BQ7 | How do trips and receipts split by payment type, including Flex Fare? | Trips and their share, and `sum(total_amount)` with its coverage | `dim_payment_type.payment_type_name`, then `payment_type_name` and `dim_date.year_month` | Every trip, under the grouping rules above | A breakdown by code counts missing, documented, and unrecognized codes apart. Flex Fare (0) and Unknown (5) are documented codes |
-| BQ8 | How much do passengers who pay by card tip, by pickup hour and pickup borough? | Tip rate `sum(tip_amount) / sum(fare_amount)`, and the share of trips with `tip_amount > 0` | `f.pickup_hour`, then pickup `dim_borough.borough_name` | `payment_type` = 1, `tip_amount` not NULL, and `fare_amount > 0`, under the grouping rules above | `tip_amount` excludes cash tips, so tipping is measured on card trips only. The rate has a strictly positive denominator |
+| BQ8 | How much do passengers who pay by card tip, by pickup hour and pickup borough? | Card trips, usable trips, and the coverage, usable trips divided by card trips. Tip rate `sum(tip_amount) / sum(fare_amount)` over the usable trips of the group. Share of trips with `tip_amount > 0`, the usable trips with such a tip divided by the usable trips of the same group | `f.pickup_hour`, then pickup `dim_borough.borough_name` | Card trips, `payment_type` = 1, under the grouping rules above. A card trip is usable when `tip_amount` is not NULL and `fare_amount > 0` | `tip_amount` excludes cash tips, so tipping is measured on card trips only. The rate has a strictly positive denominator |
 | BQ9 | How do vendors compare in trips, receipts, buffered records, and flagged records? | Trips, `sum(total_amount)` with its coverage, the coverage of `store_and_fwd_flag`, and trips with `cardinality(quality_flags) > 0` | `dim_vendor.vendor_name`, then `vendor_name` and `dim_date.year_month`, then `vendor_name` and `dim_store_and_fwd.store_and_fwd_name` | Every trip, under the grouping rules above | A breakdown by code counts three cases, for vendors and for store-and-forward values. `store_and_fwd_flag` is missing on Flex Fare trips and reports its coverage |
-| BQ10 | How do trips, fares, and distances vary by rate code? | Trips, mean `fare_amount`, and mean `trip_distance` including zeros, each mean with its coverage | `dim_ratecode.ratecode_name` | Every trip | Code 99 (`Null/unknown`) is a documented code. It stays apart from a missing `RatecodeID`, which every Flex Fare trip has |
-| BQ11 | How are distance, duration, speed, and passenger count distributed? | Mean, median, and 90th percentile of `trip_distance` and `trip_duration_seconds`, percentiles with `percentile_cont`, means including zeros, each with its coverage and the count of zeros. Mean of the per-trip speed `trip_distance * 3600 / trip_duration_seconds`, in miles per hour. Fare per mile `sum(fare_amount) / sum(trip_distance)`. Mean `passenger_count` with its coverage. Trips with `above_review_marker:trip_distance` | `dim_date.year_month`, then pickup `dim_borough.borough_name` | Every trip, under the grouping rules above. Each measure aggregates the trips where its fields are usable, and its coverage divides their number by all trips of the group. Speed needs `trip_distance` not NULL and `trip_duration_seconds > 0`. Fare per mile needs `trip_distance > 0` and `fare_amount` not NULL | Means include zeros and report their count. Speed needs a usable distance and a strictly positive duration. A price per mile needs a strictly positive denominator |
-| BQ12 | Which flags occur and which fields are incomplete in each source file? | Per `source_month`, flagged trips and trips with a pickup but no date key. Per flag identifier, trips through `unnest(quality_flags)`. Per payment code, the coverage of each published field that may be NULL. Per `request_source` code, trips | `f.source_month`, then `f.source_month` and flag identifier, then `f.source_month` and the exact payment code `coalesce(payment_type, payment_type_unrecognized)`, as in the validation summary, then `f.source_month` and `request_source` | Every trip. The coverage of `request_source` and its codes use only the months whose schema variant has a `request_source` column, `2026-06` and `2026-07` | Incomplete fields report their coverage. File quality groups by `source_month`, unlike activity. A NULL `request_source` in `2026-05` means that the column is absent |
+| BQ10 | How do trips, fares, and distances vary by rate code? | Trips, mean `fare_amount`, and mean `trip_distance` including zeros, each mean with its coverage. Beside the mean `trip_distance`, the number of trips carrying `above_review_marker:trip_distance` | `dim_ratecode.ratecode_name` | Every trip. No trip is removed, and distances above the review marker stay in the mean | Code 99 (`Null/unknown`) is a documented code. It stays apart from a missing `RatecodeID`, which every Flex Fare trip has |
+| BQ11 | How are distance, duration, speed, and passenger count distributed? | Mean, median, and 90th percentile of `trip_distance` and `trip_duration_seconds`, percentiles with `percentile_cont`, means including zeros, each with its coverage and the count of zeros. Mean and median of the per-trip speed `trip_distance * 3600 / trip_duration_seconds`, in miles per hour, both on the same usable trips, the median with `percentile_cont`. Fare per mile `sum(fare_amount) / sum(trip_distance)`. Mean `passenger_count` including zeros, its coverage, and the count of trips whose value equals 0, which is distinct from the count of trips whose value is missing (NULL). Trips with `above_review_marker:trip_distance` | `dim_date.year_month`, then pickup `dim_borough.borough_name` | Every trip, under the grouping rules above. Each measure aggregates the trips where its fields are usable, and its coverage divides their number by all trips of the group. Distances above the review marker are usable and stay in every measure. Speed needs `trip_distance` not NULL and `trip_duration_seconds > 0`. Fare per mile needs `trip_distance > 0` and `fare_amount` not NULL | Means include zeros and report their count. Speed needs a usable distance and a strictly positive duration. A price per mile needs a strictly positive denominator |
+| BQ12 | Among the accepted trips of each source file, which flags occur and which fields are incomplete? | Accepted trips only, in every count. Per `source_month`, flagged trips, which are the trips with at least one flag, and trips with a pickup but no date key. Per flag identifier, flag occurrences through `unnest(quality_flags)`, one per flag, so a trip with two flags is one flagged trip and two occurrences. Per payment code, the coverage of each published field that may be NULL. Per `request_source` code, trips | `f.source_month`, then `f.source_month` and flag identifier, then `f.source_month` and the exact payment code `coalesce(payment_type, payment_type_unrecognized)`, as in the validation summary, then `f.source_month` and `request_source` | Every trip of `fact_trip`, which holds no rejected row. Rejected rows stay in the quarantine, and only the validation summary counts them. Its `flags` counts list all 47 identifiers and include rejected rows. They equal the flag occurrences of BQ12 only for a month without rejected rows, where an identifier that BQ12 does not return counts as 0. The coverage of `request_source` and its codes use only the months whose schema variant has a `request_source` column, `2026-06` and `2026-07` | Incomplete fields report their coverage. File quality groups by `source_month`, unlike activity. A NULL `request_source` in `2026-05` means that the column is absent |
 
 Each [rule for consumers](cleaned-data-contract.md#rules-for-consumers) of the contract is
 honored as follows.
 
 | Contract rule | Model element | Questions |
 |---|---|---|
-| Coverage of incomplete fields, and sums labeled incomplete | Every contract field that may be NULL stays nullable | BQ4 to BQ7, BQ9 to BQ12 |
+| Coverage of incomplete fields, and sums labeled incomplete | Every contract field that may be NULL stays nullable | BQ4 to BQ12 |
 | The mean duration includes zeros and reports their count | `trip_duration_seconds` stored as published | BQ11 |
 | Speed needs a usable distance and a strictly positive duration | Speed is not stored. Queries compute it | BQ11 |
 | Means include zeros, and a price per mile or per passenger needs a positive denominator | Measures stored as published | BQ4, BQ10, BQ11 |
@@ -349,8 +356,9 @@ contract. Every fact row belongs to exactly one source month, which is one raw f
 validation summary. Replacing the rows of one `source_month` therefore replaces one month
 without changing the others. The pickup date cannot play this role, because 77 pickups fall
 outside their file month. Dimensions do not depend on the month and stay unchanged. No row is
-deduplicated or merged on its trip values, because identical rows are distinct trips. M4.3
-defines the replacement mechanism, which remains an [open point](architecture.md#open-points).
+deduplicated or merged on its trip values, because the source has no trip identifier that would
+prove that identical rows are duplicates. M4.3 defines the replacement mechanism, which remains an
+[open point](architecture.md#open-points).
 
 ## Logical Schema
 
@@ -375,9 +383,9 @@ NOT NULL accepts NULL. FK means a foreign key to the primary key of the named ta
 | `store_and_fwd_flag` | text | FK `dim_store_and_fwd` | BQ9 |
 | `store_and_fwd_flag_unrecognized` | text | | BQ9 |
 | `pu_location_id` | integer | FK `dim_zone` | BQ3 to BQ6, BQ8, BQ11 |
-| `pu_location_id_unrecognized` | integer | | BQ3, BQ4, BQ6, BQ8, BQ11 |
+| `pu_location_id_unrecognized` | integer | | BQ3, BQ6, BQ8, BQ11 |
 | `do_location_id` | integer | FK `dim_zone` | BQ3 to BQ5 |
-| `do_location_id_unrecognized` | integer | | BQ3, BQ4 |
+| `do_location_id_unrecognized` | integer | | BQ3 |
 | `payment_type` | bigint | FK `dim_payment_type` | BQ7, BQ8, BQ12 |
 | `payment_type_unrecognized` | bigint | | BQ7, BQ12 |
 | `fare_amount` | numeric(12,2) | | BQ6, BQ8, BQ10, BQ11 |
@@ -392,8 +400,8 @@ NOT NULL accepts NULL. FK means a foreign key to the primary key of the named ta
 | `cbd_congestion_fee` | numeric(12,2) | | BQ6 |
 | `request_source` | text | | BQ12 |
 | `trip_duration_seconds` | double precision | CHECK `>= 0 AND < 'Infinity'` | BQ11 |
-| `quality_flags` | text[] | NOT NULL, CHECK `array_position(quality_flags, NULL) IS NULL` | BQ9, BQ11, BQ12 |
-| `source_month` | text | NOT NULL, CHECK `YYYY-MM` form | BQ12, month replacement |
+| `quality_flags` | text[] | NOT NULL, CHECK `array_position(quality_flags, NULL) IS NULL` | BQ4, BQ9 to BQ12 |
+| `source_month` | text | NOT NULL, CHECK `YYYY-MM` form | BQ2, BQ12, month replacement |
 
 Every nullable column also serves BQ12, which reports the coverage of each published field that
 may be NULL.
@@ -424,7 +432,7 @@ before the write.
 |---|---|---|---|---|
 | `dim_date` | `date_key` | integer | PK, `YYYYMMDD` of `full_date` | Pickup date join |
 | `dim_date` | `full_date` | date | NOT NULL, UNIQUE | BQ1 |
-| `dim_date` | `year_month` | text | NOT NULL, `YYYY-MM` of `full_date` | BQ1, BQ6, BQ7, BQ9, BQ11 |
+| `dim_date` | `year_month` | text | NOT NULL, `YYYY-MM` of `full_date` | BQ1, BQ2, BQ6, BQ7, BQ9, BQ11 |
 | `dim_date` | `iso_day_of_week` | smallint | NOT NULL, CHECK between 1 and 7, 1 is Monday | BQ2 |
 | `dim_date` | `day_name` | text | NOT NULL | BQ2 |
 | `dim_date` | `is_weekend` | boolean | NOT NULL | BQ2 |
@@ -578,7 +586,14 @@ M4.4 writes one query per business question in `exo3_sql_olap/`, with its expect
 queries use the predicates of the [join policy](#join-policy) and the eligible trips of each
 question. The [worked examples](#worked-examples) give expected rows. The counts of this
 document give expected totals: in BQ1, 11,458,193 - 68 = 11,458,125 trips with a date key and 68
-without, and in BQ12, the 271 flags.
+without, and in BQ12, 271 flag occurrences on 271 flagged trips, because no trip of the three files
+carries two flags.
+
+These reference values were measured on the three pinned files on **8 December 2026**. BQ5 has
+945,874 eligible trips counted once. Adding its pickup and drop-off roles would give 986,817,
+because 40,943 trips have an airport at both ends, and 945,874 + 40,943 = 986,817. For BQ11, the
+per-trip speed over all usable trips of the three files has a mean of 17.87 and a median of 9.00
+miles per hour.
 
 M5.1 selects the dashboard indicators among BQ1 to BQ12. M5.1 records an indicator outside these
 questions as a new business question in this document before M5.3 builds it. M8.2 reuses the
