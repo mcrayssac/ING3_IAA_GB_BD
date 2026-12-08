@@ -122,7 +122,7 @@ class RealDataBaselineSpec extends AnyFunSuite with LocalSpark {
         val locationIds = ZoneLookup.locationIds(Files.readAllBytes(lookup))
         assert(locationIds == (1 to 265).toSet)
         val raw =
-            spark.read.parquet(existing(data.resolve(s"raw/yellow_tripdata_$month.parquet")).toUri.toString)
+            spark.read.parquet(existing(data.resolve(s"raw/yellow_tripdata_$month.parquet")).toString)
         val source = sourceAmounts(raw)
         MonthValidation.adjudicate(raw, month, locationIds).persisted { adjudicated =>
             val baseline = expected(month.value)

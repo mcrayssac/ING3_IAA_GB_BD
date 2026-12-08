@@ -40,7 +40,7 @@ class StagedPartitionSpec extends AnyFunSuite with LocalSpark {
         StagedPartition.checkContent(lake, directory, ids(2L), 2L)
         val drifted = Vector("id AS ID, flags", "flags, id", "CAST(id AS INT) AS id, flags", "id")
         for (columns <- drifted) withClue(columns) {
-            val expected = ids(2L).selectExpr(columns.split(", "): _*)
+            val expected = ids(2L).selectExpr(columns.split(", ").toIndexedSeq: _*)
             val error = intercept[IllegalArgumentException](
                 StagedPartition.checkContent(lake, directory, expected, 2L)
             )
