@@ -32,9 +32,22 @@ object StorageLayout {
     def quarantineStaging(month: Month): StorageKey =
         StorageKey(s"nyc_quarantine/_staging_${month.value}/")
 
+    /** Cleaned partition holding the accepted rows of one month. */
+    def cleaned(month: Month): StorageKey =
+        StorageKey(s"nyc_cleaned/yellow_tripdata/source_month=${month.value}/")
+
+    /** Working directory of one month while its cleaned rows are prepared, outside the cleaned dataset. */
+    def cleanedStaging(month: Month): StorageKey =
+        StorageKey(s"nyc_cleaned/_staging_${month.value}/")
+
     /** Validation summary of one month, addressed by contract version. */
     def validationSummary(month: Month): StorageKey = StorageKey(
         s"nyc_metadata/tlc/validation/v${CleanedContract.Version}/source_month=${month.value}/summary.json"
+    )
+
+    /** Publication receipt of one cleaned month, addressed by contract version. */
+    def publicationReceipt(month: Month): StorageKey = StorageKey(
+        s"nyc_metadata/tlc/cleaned/v${CleanedContract.Version}/source_month=${month.value}/publication.json"
     )
 
     /** Lake root of a bucket, as Hadoop and Spark address it. */

@@ -2,8 +2,8 @@ package nyctaxi.validation
 
 import java.math.BigDecimal
 import java.nio.file.{Files, Path, Paths}
-import nyctaxi.contract.{CleanedContract, Month, PublishedRow, QualityFlags}
-import nyctaxi.shared.LocalSpark
+import nyctaxi.contract.{CleanedContract, Month, PublishedRow, QualityFlags, StorageKey}
+import nyctaxi.shared.{Lake, LocalSpark, TemporaryDirectory}
 import org.apache.spark.sql.{DataFrame, Row}
 import org.apache.spark.sql.functions._
 import org.scalatest.DoNotDiscover
@@ -21,7 +21,8 @@ final case class Baseline(
     negativeTotals: Long
 )
 
-/** Runs the validation on the three pinned TLC files, which Git does not hold.
+/** Runs the validation on the three pinned TLC files, which Git does not hold, publishes the accepted rows to
+  * a temporary local lake, and measures the files read back from it.
   *
   * Run it with `testOnly nyctaxi.validation.RealDataBaselineSpec`. `BASELINE_DATA_DIR` replaces the default
   * repository `data/` directory, which holds `raw/` and `reference/tlc/`.
@@ -54,13 +55,23 @@ class RealDataBaselineSpec extends AnyFunSuite with LocalSpark {
         path
     }
 
-    /** Coverage and measurements of the accepted view, in the shape of the expected baseline. */
-    private def measure(month: AdjudicatedMonth): Baseline = {
+    /** Publishes the accepted rows of one month, then reads the cleaned dataset as a consumer does. */
+    private def reopened(month: AdjudicatedMonth, rows: Long): DataFrame = {
+        val root = TemporaryDirectory.create("baseline-lake-").toUri.toString
+        val lake = new Lake(root, spark.sparkContext.hadoopConfiguration)
+        val staged = MonthOutputs.stageAccepted(lake, month, rows)
+        staged.replace()
+        staged.verify()
+        spark.read.parquet(lake.uri(StorageKey("nyc_cleaned/yellow_tripdata/")))
+    }
+
+    /** Coverage of the month and measurements of its cleaned files, in the shape of the expected baseline. */
+    private def measure(month: AdjudicatedMonth, cleaned: DataFrame): Baseline = {
         val summary = MonthSummary.of(month)
         assert(summary.rows.accepted == summary.rows.read && summary.rows.rejected == 0L)
         val Vector(flexFare) = summary.coverage.filter(_.paymentType.contains(0L))
         assert(flexFareNulls.map(flexFare.nonNull.toMap) == flexFareNulls.map(_ => 0L))
-        val row = month.accepted.agg(
+        val row = cleaned.agg(
             count_if(col("request_source").isNull),
             count_if(col("trip_duration_seconds") === 0),
             count_if(col("trip_distance") === 0),
@@ -96,10 +107,10 @@ class RealDataBaselineSpec extends AnyFunSuite with LocalSpark {
     }
 
     /** NULL count and sum of each published amount. */
-    private def publishedAmounts(accepted: DataFrame): Vector[(Long, BigDecimal)] = {
+    private def publishedAmounts(cleaned: DataFrame): Vector[(Long, BigDecimal)] = {
         val measures =
             PublishedRow.amounts.flatMap(field => Seq(count_if(col(field).isNull), sum(col(field))))
-        val row = accepted.agg(measures.head, measures.tail: _*).head()
+        val row = cleaned.agg(measures.head, measures.tail: _*).head()
         PublishedRow.amounts.indices.toVector.map(index =>
             row.getLong(2 * index) -> row.getDecimal(2 * index + 1)
         )
@@ -114,8 +125,11 @@ class RealDataBaselineSpec extends AnyFunSuite with LocalSpark {
             spark.read.parquet(existing(data.resolve(s"raw/yellow_tripdata_$month.parquet")).toUri.toString)
         val source = sourceAmounts(raw)
         MonthValidation.adjudicate(raw, month, locationIds).persisted { adjudicated =>
-            assert(measure(adjudicated) == expected(month.value))
-            val published = publishedAmounts(adjudicated.accepted)
+            val baseline = expected(month.value)
+            val cleaned = reopened(adjudicated, baseline.rows)
+            assert(cleaned.columns.toSeq == PublishedRow.schema.fieldNames.toSeq)
+            assert(measure(adjudicated, cleaned) == baseline)
+            val published = publishedAmounts(cleaned)
             // Equal scales make equality exact. A source fraction of a cent would fail to rescale.
             assert(published == source.map { case (nulls, sum) => nulls -> sum.setScale(2) })
             info(PublishedRow.amounts.zip(published.map(_._2)).mkString("Unchanged sums: ", ", ", ""))

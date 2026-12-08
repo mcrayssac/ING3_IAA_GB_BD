@@ -1,7 +1,7 @@
 package nyctaxi.validation
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import nyctaxi.contract.{Month, SourceSchema, StorageKey, StorageLayout}
+import nyctaxi.contract.{Month, PublishedRow, SourceSchema, StorageKey, StorageLayout}
 import nyctaxi.shared.{Digest, DisposableBucket, SparkSessions, StorageSettings}
 import org.apache.spark.sql.{DataFrame, SparkSession}
 import org.scalatest.DoNotDiscover
@@ -38,13 +38,18 @@ class ValidationIntegrationSpec extends AnyFunSuite with LakeFixtures {
         def delete(key: StorageKey): Unit =
             client.deleteObject(DeleteObjectRequest.builder().bucket(settings.bucket).key(key.value).build())
 
-        def run(months: Month*): ValidationReport =
+        def run(months: Month*): ValidationReport = runner(publishCleaned = false).run(months.toVector)
+
+        def publish(months: Month*): ValidationReport = runner(publishCleaned = true).run(months.toVector)
+
+        private def runner(publishCleaned: Boolean): ValidationRunner =
             new ValidationRunner(
                 spark,
                 root,
                 settings.endpoint.toString,
-                Digest.sha256(lookup)
-            ).run(months.toVector)
+                Digest.sha256(lookup),
+                publishCleaned
+            )
 
         /** Size, ETag, and modification time of every key, empty directory markers included. */
         def objects: Map[String, (Long, String, String)] =
@@ -59,12 +64,21 @@ class ValidationIntegrationSpec extends AnyFunSuite with LakeFixtures {
         def quarantined(month: Month): DataFrame =
             spark.read.parquet(StorageLayout.uri(root, StorageLayout.quarantine(month)))
 
+        def cleaned: DataFrame =
+            spark.read.parquet(StorageLayout.uri(root, StorageKey("nyc_cleaned/yellow_tripdata/")))
+
         /** Keys that the summary of a month declares, with the summary itself. */
-        def declared(month: Month): Set[String] = {
-            val key = StorageLayout.validationSummary(month).value
-            val request = GetObjectRequest.builder().bucket(settings.bucket).key(key).build()
-            val summary = new ObjectMapper().readTree(client.getObjectAsBytes(request).asByteArray())
-            summary.path("quarantine").path("objects").findValuesAsText("key").asScala.toSet + key
+        def declared(month: Month): Set[String] =
+            declared(StorageLayout.validationSummary(month), "quarantine")
+
+        /** Keys that the publication receipt of a month declares, with the receipt itself. */
+        def declaredCleaned(month: Month): Set[String] =
+            declared(StorageLayout.publicationReceipt(month), "cleaned")
+
+        private def declared(marker: StorageKey, partition: String): Set[String] = {
+            val request = GetObjectRequest.builder().bucket(settings.bucket).key(marker.value).build()
+            val json = new ObjectMapper().readTree(client.getObjectAsBytes(request).asByteArray())
+            json.path(partition).path("objects").findValuesAsText("key").asScala.toSet + marker.value
         }
 
         def noPendingUpload: Boolean =
@@ -142,6 +156,33 @@ class ValidationIntegrationSpec extends AnyFunSuite with LakeFixtures {
             assert(remote.run(june).success)
             assert(remote.objects.keySet == inputs ++ remote.declared(june) + "nyc_quarantine/")
             assert(remote.objects("nyc_quarantine/")._1 == 0L && remote.quarantined(june).count() == 2L)
+        }
+    }
+
+    test("F: a publication adds only declared objects, and its replay leaves the other month alone") {
+        withRemote { remote =>
+            val inputs = remote.objects
+            assert(remote.publish(may, june).success)
+            val created = remote.objects.keySet -- inputs.keySet
+            info(s"created ${created.toVector.sorted.mkString(", ")}")
+            val months = Vector(may, june)
+            assert(created == months.flatMap(month =>
+                remote.declared(month) ++ remote.declaredCleaned(month)
+            ).toSet)
+            assert(inputs.forall { case (key, state) => remote.objects(key) == state })
+            assert(remote.cleaned.columns.toSeq == PublishedRow.schema.fieldNames.toSeq)
+            val witness = remote.objects(may)
+            val older = remote.objects(june)
+            remote.putJune(Seq(ordinary(june), ordinary(june), unusable))
+            assert(remote.publish(june).success)
+            val markers = Set(StorageLayout.validationSummary(june), StorageLayout.publicationReceipt(june))
+            assert(remote.objects(june).keySet == remote.declared(june) ++ remote.declaredCleaned(june))
+            assert((remote.objects(june).keySet & older.keySet) == markers.map(_.value))
+            assert(remote.cleaned.count() == 3L && remote.objects(may) == witness && remote.noPendingUpload)
+            // Validating again must not touch the cleaned objects or their receipt.
+            val certified = remote.objects.filter { case (key, _) => key.contains("cleaned") }
+            assert(remote.run(june).success)
+            assert(remote.objects.filter { case (key, _) => key.contains("cleaned") } == certified)
         }
     }
 }

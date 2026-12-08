@@ -2,7 +2,7 @@ version := "0.1.0-SNAPSHOT"
 
 scalaVersion := "2.13.18"
 
-val validate = inputKey[Unit]("Validate raw months from RustFS and publish their quarantine and summary.")
+val validate = inputKey[Unit]("Validate raw months from RustFS, and publish their cleaned rows on request.")
 
 lazy val root = (project in file("."))
     .settings(
@@ -17,7 +17,8 @@ lazy val root = (project in file("."))
         // sbt 2.0.9 forks `run` with unresolved ${OUT} and ${CSR_CACHE} classpath entries, so this task
         // resolves them through the file converter. The command reads no local file.
         validate := {
-            val requested = sbt.complete.DefaultParsers.spaceDelimited("[months] | --help").parsed
+            val requested =
+                sbt.complete.DefaultParsers.spaceDelimited("[months] [--publish-cleaned] | --help").parsed
             val converter = fileConverter.value
             val classpath = (Compile / fullClasspath).value
                 .map(entry => converter.toPath(entry.data).toAbsolutePath.toString)

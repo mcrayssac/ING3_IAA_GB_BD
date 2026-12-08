@@ -3,14 +3,20 @@ package nyctaxi.validation
 import nyctaxi.contract.Month
 import nyctaxi.shared.StorageSettings
 
-/** Validated settings of the shared validation command (interfaces I4 and I5, task M3.2).
+/** Validated settings of the shared validation command (interfaces I4 and I5, tasks M3.2 and M3.3).
   *
   * Input: the process environment as a map, with any command-line months already merged into TAXI_MONTHS.
   * Output: months, a local or standalone cluster Spark master, and the S3 endpoint, credentials, and bucket.
+  *   `publishCleaned` comes from the command line only and is off by default.
   * Failure: `IllegalArgumentException` naming the invalid setting, before any storage access.
   *   Credentials never appear in `toString` or in validation messages.
   */
-final case class ValidationConfig(months: Vector[Month], master: String, storage: StorageSettings)
+final case class ValidationConfig(
+    months: Vector[Month],
+    master: String,
+    storage: StorageSettings,
+    publishCleaned: Boolean = false
+)
 
 object ValidationConfig {
     private val localMaster = "local(?:\\[(?:\\*|[1-9][0-9]*)\\])?"

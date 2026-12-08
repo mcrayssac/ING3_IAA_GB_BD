@@ -2,19 +2,21 @@ package nyctaxi.validation
 
 import java.time.Instant
 import nyctaxi.contract.{CleanedContract, Month, StorageLayout}
-import nyctaxi.shared.{Digest, Interrupts, Lake, RuntimeVersions, SparkSessions}
+import nyctaxi.shared.{Interrupts, Lake, RuntimeVersions, SparkSessions, VerifiedPartition}
 import org.apache.spark.sql.SparkSession
-import scala.util.{Failure, Success, Try}
+import scala.util.Try
 import scala.util.control.NonFatal
 
-/** Shared validation of raw months stored in the lake (interfaces I4 and I5, task M3.2).
+/** Shared validation of raw months stored in the lake (interfaces I4 and I5, tasks M3.2 and M3.3).
   *
   * Input: the unchanged raw object of each requested month, and the zone lookup of the pinned snapshot.
   * Output: one quarantine partition and one summary per month. The summary is written last, so its presence
-  *   means that the month is complete. Nothing is written to `nyc_cleaned/` or to the warehouse.
-  *   A line is logged when a month starts and when it ends.
+  *   means that the month is complete. With `publishCleaned`, also one cleaned partition and one publication
+  *   receipt per month. Without it, `nyc_cleaned/` and the receipts are never touched. Nothing is written to
+  *   the warehouse. A line is logged when a month starts and when it ends.
   * Failure: months fail independently. A blocked month changes no object. A month that fails after its old
-  *   summary is withdrawn has no summary until a replay succeeds. An interruption stops the run, which still
+  *   summary is withdrawn has no summary until a replay succeeds. A cleaned partition that started to change
+  *   has no receipt until a run with `publishCleaned` verifies it. An interruption stops the run, which still
   *   reports every requested month.
   */
 final class ValidationRunner(
@@ -22,18 +24,20 @@ final class ValidationRunner(
     root: String,
     endpoint: String,
     lookupSha256: String = CleanedContract.LookupSha256,
+    publishCleaned: Boolean = false,
     redact: String => String = identity,
     log: String => Unit = println
 ) {
     private val lake = new Lake(root, spark.sparkContext.hadoopConfiguration)
+    private val inputs = new MonthInputs(lake, lookupSha256)
     private val summaries = new SummaryStore(lake)
-    private val quarantine = new Quarantine(spark, lake)
+    private val publications = new PublicationStore(lake)
 
     /** Validates the requested months one at a time.
       * Steps: read zone lookup -> per month (identify source -> adjudicate -> publish).
       */
     def run(months: Vector[Month]): ValidationReport = {
-        val locationIds = readZoneLookup()
+        val locationIds = inputs.readZoneLookup()
         // An interruption stays pending on this thread, so no later month starts.
         ValidationReport(months.map(month =>
             if (Thread.currentThread().isInterrupted) MonthResult(month, MonthResult.NotStarted)
@@ -47,15 +51,10 @@ final class ValidationRunner(
         val result =
             try {
                 val zones = locationIds.get
-                val source = identifySource(month)
+                val source = inputs.identifySource(month)
                 val raw = spark.read.parquet(lake.uri(source.key))
                 val rows = publish(MonthValidation.adjudicate(raw, month, zones), source)
-                val counts = s"read ${rows.read}, accepted ${rows.accepted}, rejected ${rows.rejected}"
-                MonthResult(
-                    month,
-                    MonthResult.Ok,
-                    s"$counts, summary ${StorageLayout.validationSummary(month)}"
-                )
+                MonthResult(month, MonthResult.Ok, describe(month, rows))
             } catch {
                 case blocked: BlockedMonthException =>
                     MonthResult(month, MonthResult.Blocked, describe(blocked))
@@ -78,45 +77,55 @@ final class ValidationRunner(
     /** Publishes one adjudicated month from a single evaluation, with its summary last.
       * Steps: summarize -> stage rejected rows -> withdraw old summary -> replace partition -> verify
       *   partition -> write summary.
+      * Steps with `publishCleaned`: summarize -> stage rejected rows -> stage accepted rows -> withdraw old
+      *   summary, then old receipt -> replace both partitions -> verify both -> write receipt, then summary.
       */
     private def publish(month: AdjudicatedMonth, source: SourceObject): RowCounts =
         month.persisted { rows =>
             val summary = MonthSummary.of(rows)
-            val rejected = summary.rows.rejected
-            quarantine.stage(rows, rejected)
-            summaries.withdrawSummary(month.month)
-            val files = quarantine.replace(month.month)
-            val partition = quarantine.verify(month.month, files, rejected)
-            val runtime = RunContext(RuntimeVersions.current, spark.sparkContext.master, endpoint)
-            summaries.writeSummary(
-                ValidationRecord(summary, source, lookupSha256, partition, runtime, Instant.now())
+            val rejected = MonthOutputs.stageRejected(lake, rows, summary.rows.rejected)
+            // LIMIT: a failed or interrupted publication can leave cleaned staging files and a pending
+            // multipart upload, which a run without `publishCleaned` never removes. They stay outside the
+            // dataset until the next run that publishes the month.
+            val accepted = Option.when(publishCleaned)(
+                MonthOutputs.stageAccepted(lake, rows, summary.rows.accepted)
             )
+            withdrawMarkers(month.month)
+            rejected.replace()
+            accepted.foreach(_.replace())
+            val quarantine = rejected.verify()
+            val cleaned = accepted.map(_.verify())
+            writeMarkers(summary, source, quarantine, cleaned)
             summary.rows
         }
 
-    /** Reads and verifies the zone lookup once per run. A failure is kept, because it ends every month. */
-    private def readZoneLookup(): Try[Set[Int]] =
-        try {
-            val key = StorageLayout.zoneLookup
-            val bytes = lake.read(key)(_.readAllBytes())
-                .getOrElse(throw new BlockedMonthException(s"Zone lookup rejected: missing $key"))
-            Success(ZoneLookup.locationIds(bytes, lookupSha256))
-        } catch {
-            case error: Exception =>
-                // No month is running yet, so an interruption only has to stay pending.
-                if (Interrupts.caused(error)) Thread.currentThread().interrupt()
-                Failure(error)
-        }
+    /** Removes the markers of the partitions about to change. The summary goes first, so an interruption
+      * between the two is reported as a month without a summary.
+      */
+    private def withdrawMarkers(month: Month): Unit = {
+        summaries.withdrawSummary(month)
+        if (publishCleaned) publications.withdrawReceipt(month)
+    }
 
-    /** Measures the exact raw object of a month, which must exist. `data/raw/` is never read. */
-    private def identifySource(month: Month): SourceObject = {
-        val key = StorageLayout.rawTrip(month)
-        // LIMIT: the checksum is recorded, not compared with the exo1 trip pins, which live in the other
-        // module. Interface I3 guarantees that an accepted raw object never changes, so this read and the
-        // Spark read see the same bytes.
-        val (bytes, sha256) = lake.read(key)(Digest.stream)
-            .getOrElse(throw new BlockedMonthException(s"Missing raw object $key"))
-        SourceObject(key, bytes, sha256)
+    /** Certifies the verified partitions. The summary comes last, because it declares the month complete. */
+    private def writeMarkers(
+        summary: MonthSummary,
+        source: SourceObject,
+        quarantine: VerifiedPartition,
+        cleaned: Option[VerifiedPartition]
+    ): Unit = {
+        val runtime = RunContext(RuntimeVersions.current, spark.sparkContext.master, endpoint)
+        val record = ValidationRecord(summary, source, lookupSha256, quarantine, runtime, Instant.now())
+        cleaned.foreach(partition => publications.writeReceipt(PublicationRecord(record, partition)))
+        summaries.writeSummary(record)
+    }
+
+    /** Row counts and marker keys of a finished month. */
+    private def describe(month: Month, rows: RowCounts): String = {
+        val validated = s"read ${rows.read}, accepted ${rows.accepted}, rejected ${rows.rejected}, " +
+            s"summary ${StorageLayout.validationSummary(month)}"
+        if (publishCleaned) s"$validated, publication ${StorageLayout.publicationReceipt(month)}"
+        else validated
     }
 
     /** First line of an error, since Spark appends stack traces to its messages. */
@@ -133,8 +142,13 @@ object ValidationRunner {
             val storage = config.storage
             val spark = SparkSessions.open("shared-validation", config.master, storage.hadoop)
             val root = StorageLayout.bucketRoot(storage.bucket)
-            try new ValidationRunner(spark, root, storage.endpoint.toString, redact = storage.redact)
-                    .run(config.months)
+            try new ValidationRunner(
+                    spark,
+                    root,
+                    storage.endpoint.toString,
+                    publishCleaned = config.publishCleaned,
+                    redact = storage.redact
+                ).run(config.months)
             finally SparkSessions.stop(spark)
         } catch {
             // The run itself reports its interruption, so this one arrived while Spark was starting.
