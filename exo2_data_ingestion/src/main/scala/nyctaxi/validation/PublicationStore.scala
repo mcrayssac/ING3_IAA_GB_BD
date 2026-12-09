@@ -10,8 +10,8 @@ import nyctaxi.shared.Lake
   * equals `cleaned.rows` of the receipt. The files stored in the partition must also be exactly the
   * `cleaned.objects` of the receipt, with the same keys and sizes, which detects two runs that wrote the
   * month at the same time. A run without `--publish-cleaned` writes a summary only, so a summary alone never
-  * certifies a cleaned partition. The checks hold only when they run, so a reader reads exactly the listed files,
-  * never the partition directory, and runs the checks again after reading.
+  * certifies a cleaned partition. The checks hold only when they run, so a reader reads exactly the listed
+  * files, never the partition directory, and runs the checks again after reading.
   *
   * Input: the records of published months.
   * Output: one `publication.json` per month.

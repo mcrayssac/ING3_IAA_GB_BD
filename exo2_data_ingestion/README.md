@@ -279,8 +279,10 @@ A summary alone never certifies a cleaned partition, because a run without
 The checks hold only at the moment they run. A replay of the month, even by a single
 writer, removes the old files before it moves the new ones, so a listing of the partition
 during that time can be empty or partial. A reader therefore reads exactly the files that
-the receipt lists, never the partition directory, and runs the four checks again after
-reading. If a listed file is missing, the read fails. If the receipt changed, the reader
+the receipt lists, never the partition directory. It takes the marker keys and the
+partition prefix from the requested month, never from the receipt, and refuses a receipt
+that lists a file twice. After reading, it runs the checks again and requires the same
+receipt. If a listed file is missing, the read fails. If the receipt changed, the reader
 discards what it read. This Python example uses PyArrow only:
 
 ```python
@@ -304,11 +306,22 @@ def inputs(doc):
 
 
 def certified(month):
-    """Applies the four checks and returns the receipt. A missing marker raises FileNotFoundError."""
+    """Applies the four checks to the requested month and returns its receipt.
+
+    A missing marker raises FileNotFoundError. Markers of another month or partition, a file
+    listed twice, and any other failed check raise ValueError.
+    """
     summary = marker(f"nyc_metadata/tlc/validation/v1/source_month={month}/summary.json")
     receipt = marker(f"nyc_metadata/tlc/cleaned/v1/source_month={month}/publication.json")
+    prefix = f"nyc_cleaned/yellow_tripdata/source_month={month}/"
+    if (summary["sourceMonth"] != month or receipt["sourceMonth"] != month
+            or receipt["cleaned"]["partitionKey"] != prefix):
+        raise ValueError(f"the markers of {month} describe another month or partition")
+    keys = [o["key"] for o in receipt["cleaned"]["objects"]]
+    if len(set(keys)) != len(keys):
+        raise ValueError(f"the receipt of {month} lists a file twice")
     listed = {f"{BUCKET}/{o['key']}": o["bytes"] for o in receipt["cleaned"]["objects"]}
-    selector = pafs.FileSelector(f"{BUCKET}/{receipt['cleaned']['partitionKey']}", recursive=True)
+    selector = pafs.FileSelector(f"{BUCKET}/{prefix}", recursive=True)
     stored = {i.path: i.size for i in s3.get_file_info(selector) if i.type == pafs.FileType.File}
     if (inputs(summary) != inputs(receipt) or summary["rows"]["accepted"] != receipt["cleaned"]["rows"]
             or stored != listed):
@@ -317,7 +330,10 @@ def certified(month):
 
 
 def read_month(month):
-    """Reads exactly the listed files, then checks again. source_month comes from the paths."""
+    """Reads exactly the listed files, then requires the same receipt.
+
+    source_month comes from the paths.
+    """
     receipt = certified(month)
     table = pq.read_table([f"{BUCKET}/{o['key']}" for o in receipt["cleaned"]["objects"]], filesystem=s3)
     if certified(month) != receipt:
@@ -331,6 +347,12 @@ A Spark reader passes the listed files as `s3a://nyc-taxi/<key>` paths, and keep
 ```scala
 spark.read.option("basePath", "s3a://nyc-taxi/nyc_cleaned/yellow_tripdata/").parquet(files: _*)
 ```
+
+Building this `DataFrame` reads no row. Spark reads the files only when an action consumes
+the data. The reader therefore keeps the receipt that it checked first and takes `files`
+from it. It runs the action, then runs the checks again and requires the same receipt as
+the first one, not merely a valid one. Until then, it neither uses nor publishes the
+result, and a result written elsewhere stays staged until this second check passes.
 
 In both cases, the result has the 24 published columns, with `source_month` last. PyArrow
 returns it as a dictionary-encoded string. The
