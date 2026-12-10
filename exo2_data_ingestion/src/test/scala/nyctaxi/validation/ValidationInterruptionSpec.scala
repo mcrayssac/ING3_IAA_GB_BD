@@ -61,6 +61,32 @@ class ValidationInterruptionSpec extends AnyFunSuite with LakeFixtures {
         assert(lake.run(june).success && lake.summary(june).nonEmpty)
     }
 
+    test("a publication interrupted around its markers is reported from what the lake holds") {
+        val lake = published()
+        assert(lake.publish(june).success)
+        val before = lake.outputs(june)
+        val receipt = StorageLayout.publicationReceipt(june)
+        def interruptedPublication(operation: String, fragment: String): String = {
+            // The local bulk delete keeps only the text of an error, so the thread flag must carry the
+            // interruption.
+            val report = failing(operation, fragment, flagged)(lake.publish(june, july))
+            assert(Thread.interrupted() && report.results(1).toString == "2026-07: NOT STARTED")
+            report.results.head.message
+        }
+        // Both markers and both partitions are still the previous ones.
+        assert(interruptedPublication("delete", "nyc_cleaned/_staging_2026-06") ==
+            s"previous result unchanged, summary $summaryKey")
+        assert(before.forall { case (name, hash) => lake.snapshot.get(name).contains(hash) })
+        val replay = "no summary, no valid result, replay the month"
+        // Between the two withdrawals, the old receipt still describes the untouched cleaned rows.
+        assert(interruptedPublication("delete", receipt.value) == replay)
+        assert(lake.summary(june).isEmpty &&
+            lake.outputs(june).get(receipt.value) == before.get(receipt.value))
+        assert(interruptedPublication("rename", "nyc_cleaned/yellow_tripdata/source_month=2026-06") == replay)
+        assert(lake.summary(june).isEmpty && lake.receipt(june).isEmpty)
+        assert(lake.publish(june).success && lake.summary(june).nonEmpty && lake.receipt(june).nonEmpty)
+    }
+
     test("when the lake cannot be read after the interruption, the state is unknown") {
         val lake = published()
         val lines = failing("delete", "_staging_2026-06", stopped) {

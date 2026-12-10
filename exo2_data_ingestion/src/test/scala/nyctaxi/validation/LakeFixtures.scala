@@ -52,13 +52,21 @@ trait LakeFixtures extends TripFixtures { this: Suite =>
         def run(months: Month*): ValidationReport = run(Digest.sha256(lookup), months: _*)
 
         def run(lookupSha256: String, months: Month*): ValidationReport =
+            runner(lookupSha256, publishCleaned = false).run(months.toVector)
+
+        /** Validates the months and publishes their cleaned rows. */
+        def publish(months: Month*): ValidationReport =
+            runner(Digest.sha256(lookup), publishCleaned = true).run(months.toVector)
+
+        private def runner(lookupSha256: String, publishCleaned: Boolean): ValidationRunner =
             new ValidationRunner(
                 spark,
                 root,
                 "http://test",
                 lookupSha256,
+                publishCleaned,
                 log = logged += _
-            ).run(months.toVector)
+            )
 
         /** Progress lines of every run on this lake. */
         val logged: ArrayBuffer[String] = ArrayBuffer.empty
@@ -78,9 +86,11 @@ trait LakeFixtures extends TripFixtures { this: Suite =>
             !name.startsWith("nyc_raw/") && name.contains(month.value)
         }
 
-        def summary(month: Month): Option[JsonNode] =
-            Option.when(Files.exists(path(StorageLayout.validationSummary(month))))(
-                new ObjectMapper().readTree(Files.readAllBytes(path(StorageLayout.validationSummary(month))))
-            )
+        def summary(month: Month): Option[JsonNode] = json(StorageLayout.validationSummary(month))
+
+        def receipt(month: Month): Option[JsonNode] = json(StorageLayout.publicationReceipt(month))
+
+        private def json(key: StorageKey): Option[JsonNode] =
+            Option.when(Files.exists(path(key)))(new ObjectMapper().readTree(Files.readAllBytes(path(key))))
     }
 }

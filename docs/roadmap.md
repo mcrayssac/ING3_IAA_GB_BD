@@ -1,6 +1,6 @@
 # Project Roadmap
 
-[![Detailed project Gantt showing 26 tasks across M1–M8 and illustrative dependency steps 00–10. As of 8 December 2026, M3.3, M4.2, and M6.1 are ready to start, and milestones M1 and M2 with tasks M1.1 to M1.3 and M2.1 to M2.4 are complete, as are tasks M3.1, M3.2, and M4.1. Optional extensions and three transversal activities remain on the roadmap.](diagrams/roadmap-gantt.svg)](diagrams/roadmap-gantt.svg)
+[![Detailed project Gantt showing 26 tasks across M1–M8 and illustrative dependency steps 00–10. As of 8 December 2026, M4.2, M5.1, and M6.1 are ready to start, and milestones M1 and M2 with tasks M1.1 to M1.3 and M2.1 to M2.4 are complete, as are tasks M3.1 to M3.3 and M4.1. Optional extensions and three transversal activities remain on the roadmap.](diagrams/roadmap-gantt.svg)](diagrams/roadmap-gantt.svg)
 
 [Editable Excalidraw source](diagrams/roadmap-gantt.excalidraw).
 
@@ -14,11 +14,12 @@ Build a reproducible pipeline using yellow taxi records for **May, June, and Jul
 
 The tasks below provide a basis for allocation between both collaborators. Each task has a stable ID, an expected output, and explicit prerequisites. A prerequisite's accepted output must be available before the dependent task can be completed. Planned dates, effort estimates, and owners remain unset.
 
-As of **8 December 2026**, **M1, M2, and tasks M3.1, M3.2, and M4.1 are complete**. M2 covers
+As of **8 December 2026**, **M1, M2, and tasks M3.1 to M3.3 and M4.1 are complete**. M2 covers
 source identification, local retrieval, RustFS publication, and direct retrieval.
 M3.1 defines the cleaned data contract, and M3.2 applies it to the raw files in Spark.
+M3.3 publishes the accepted rows as cleaned Parquet.
 M4.1 defines the business questions and the dimensional model of the warehouse.
-**M3.3, M4.2, and M6.1 are ready to start** because their prerequisites are complete.
+**M4.2, M5.1, and M6.1 are ready to start** because their prerequisites are complete.
 Ready does not mean implementation has begun. Completion and readiness labels in the
 Gantt record this status without changing its dependency steps. Other tasks remain
 uncompleted.
@@ -147,7 +148,14 @@ cluster accepted all **11,458,193 rows**, rejected none, and raised exactly the 
 the contract expected. The [source catalog](data-sources.md#verified-shared-validation--m32)
 records the results, versions, and limitations.
 
-**M3.3 is ready to start**. M3.1 and M3.2 establish validation shared by both ingestion branches. M3.3 writes the cleaned historical files to RustFS for branch 1.
+**M3.3 is complete.** With `--publish-cleaned`, the same command writes the accepted rows
+to RustFS as cleaned Parquet for branch 1, and certifies each month with a
+[publication receipt](../exo2_data_ingestion/README.md#publication-receipt). It was verified
+on **8 December 2026**. Runs with `local[2]` and on the Compose cluster published the same
+**11,458,193 rows**, and an independent reader found the expected counts, flags, and
+amounts. A replay of June left every object of May and July unchanged. The
+[source catalog](data-sources.md#verified-cleaned-publication--m33) records the results,
+versions, and limitations.
 
 ### M4. Warehouse and SQL Analytics — Exercises 3 and 2, Branch 2
 
@@ -174,6 +182,10 @@ M4.2 and M4.3 implement.
 | M5.1 | Explore cleaned data in Marimo and select dashboard indicators | M3.3, M4.1 |
 | M5.2 | Establish the dashboard's PostgreSQL connection and data access | M4.3 |
 | M5.3 | Build charts and filters using the agreed indicators and queries | M5.1, M5.2, M4.4 |
+
+**M5.1 is ready to start**. It explores the cleaned Parquet of M3.3, after the
+[four reader checks](../exo2_data_ingestion/README.md#reading-a-cleaned-month), and selects
+indicators for the business questions of M4.1.
 
 ### M6. Fare Prediction — Exercise 5
 

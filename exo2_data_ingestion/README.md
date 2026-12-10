@@ -1,18 +1,31 @@
-# Shared Trip Validation
+# Shared Trip Validation and Cleaned Parquet
 
-M3.2 validates the raw May to July 2026 trip files once, against version 1 of the
-[cleaned data contract](../docs/cleaned-data-contract.md). For each month, the
-`validate` command reads the raw object from RustFS, decides the fate of every row,
-replaces the quarantine partition of the month, and writes a validation summary
-last. It never reads `data/raw/`, never changes raw or reference objects, and
-removes no duplicate row. The accepted rows stay in memory for the two branches of
-M3.3 and M4.3. The command writes nothing to `nyc_cleaned/` or PostgreSQL.
+The `validate` command checks the raw May to July 2026 trip files once, against
+version 1 of the [cleaned data contract](../docs/cleaned-data-contract.md). For each
+month, it reads the raw object from RustFS, decides the fate of every row, replaces
+the quarantine partition of the month, and writes a validation summary last (M3.2).
+
+With `--publish-cleaned`, the same run also writes the accepted rows as cleaned
+Parquet and certifies them with a publication receipt (M3.3). Without this flag,
+nothing under `nyc_cleaned/` changes. Programs that read the cleaned files must first
+[check the markers and the stored files](#reading-a-cleaned-month).
+
+The command never reads `data/raw/`, never changes raw or reference objects, and
+removes no duplicate row. It writes nothing to PostgreSQL.
 
 ## Workflow
 
-[![M3.2 workflow. sbt validate, runMain Validate, or spark-submit parses the configuration and reads the zone lookup once. For each month, the raw object is identified by size and SHA-256, its schema is checked, and every row is adjudicated once. Inside one persisted evaluation, the summary is computed, the rejected rows are staged and read back, the old summary is withdrawn, the quarantine partition is replaced and verified, and the new summary is written last. A blocked month changes no object. The start and end of each month are logged, and a final report lists every requested month, also after an interruption.](../docs/diagrams/m3-2-shared-validation.svg)](../docs/diagrams/m3-2-shared-validation.svg)
+This diagram follows a run without `--publish-cleaned`:
+
+[![M3.2 workflow. sbt validate, runMain Validate, or spark-submit parses the configuration and reads the zone lookup once. For each month, the raw object is identified by size and SHA-256, its schema is checked, and every row is adjudicated once. Inside one persisted evaluation, the summary is computed, the rejected rows are staged and read back, the old summary is withdrawn, the quarantine partition is replaced and verified, and the new summary is written last. A blocked month changes no object. The start and end of each month are logged, and a final report lists every requested month, also after an interruption. The accepted rows reach the cleaned Parquet writer of M3.3 only with --publish-cleaned, and the PostgreSQL loader of M4.3 is planned.](../docs/diagrams/m3-2-shared-validation.svg)](../docs/diagrams/m3-2-shared-validation.svg)
 
 [Editable Excalidraw source](../docs/diagrams/m3-2-shared-validation.excalidraw).
+
+With the flag, the same run also publishes the accepted rows:
+
+[![M3.3 workflow. One validation per month feeds two outputs. Every run stages the rejected rows outside the quarantine dataset, withdraws summary.json, replaces the quarantine partition, and writes summary.json. Only with --publish-cleaned, the run also stages the accepted rows outside the cleaned dataset, withdraws publication.json after summary.json, replaces the cleaned partition, and writes publication.json once both partitions are verified. summary.json is withdrawn first and written last. A reader uses the month only when both markers exist and agree on the contract, the inputs, and the rows, and when the stored files are exactly those that publication.json lists.](../docs/diagrams/m3-3-cleaned-publication.svg)](../docs/diagrams/m3-3-cleaned-publication.svg)
+
+[Editable Excalidraw source](../docs/diagrams/m3-3-cleaned-publication.excalidraw).
 
 ## Prerequisites and Run
 
@@ -35,14 +48,16 @@ These exports repeat the defaults and can be omitted. Other supported commands:
 
 ```bash
 sbt --batch 'validate 2026-06; shutdown'
-sbt --batch 'validate 2026-05,2026-07; shutdown'
+sbt --batch 'validate --publish-cleaned; shutdown'
+sbt --batch 'validate 2026-05,2026-07 --publish-cleaned; shutdown'
 sbt --batch 'validate --help; shutdown'
-sbt --batch 'runMain nyctaxi.cli.Validate 2026-06; shutdown'
+sbt --batch 'runMain nyctaxi.cli.Validate 2026-06 --publish-cleaned; shutdown'
 ```
 
 Both forms launch `nyctaxi.cli.Validate`, the main class that `spark-submit` also
-uses. An optional comma-separated month list overrides `TAXI_MONTHS`. Any other
-argument is rejected with exit status 2.
+uses. An optional comma-separated month list overrides `TAXI_MONTHS`. The
+`--publish-cleaned` flag goes before or after the months and has no environment
+variable. Any other argument is rejected with exit status 2.
 
 | Setting | Default | Constraint |
 |---|---|---|
@@ -69,9 +84,12 @@ Report:
 Summary: 1/1 months validated
 ```
 
+With `--publish-cleaned`, the `OK` line of a month ends with the keys of both markers,
+`, summary <summary key>, publication <receipt key>`.
+
 | Status in the report | Meaning |
 |---|---|
-| `OK` | The month is validated and its summary is written |
+| `OK` | The month is validated and its summary is written. With `--publish-cleaned`, its cleaned partition and its receipt are written too |
 | `BLOCKED` | A month-level rule of the contract failed, and no object changed |
 | `FAILED` | Any other error, described on the line |
 | `INTERRUPTED` | The month was running when Ctrl-C arrived. The line gives the state of its summary |
@@ -88,31 +106,42 @@ of the month moved to disk.
 ## What Happens to a Month
 
 The zone lookup is read once per run. Months are then processed one at a time and
-fail independently.
+fail independently. The first part changes no object:
 
-1. The raw object `nyc_raw/yellow_tripdata_YYYY-MM.parquet` is read once to record
-    its size and SHA-256.
-2. The schema is compared with the variant that the contract lists for this month.
+- The raw object `nyc_raw/yellow_tripdata_YYYY-MM.parquet` is read once to record its
+    size and SHA-256.
+- The schema is compared with the variant that the contract lists for this month.
     June or July without `request_source` does not match, and neither does May with it.
-3. Every row is adjudicated, and the result is persisted in memory with overflow to
-    disk. All the next steps read this single evaluation.
-4. The summary is computed, which checks that rows read equal rows accepted plus
-    rows rejected.
-5. Staging files left by a stopped run are removed. The rejected rows are written
-    to `nyc_quarantine/_staging_YYYY-MM/`, then read back and counted.
-6. The previous summary is deleted. From here, the month has no valid result until
-    the last step.
-7. The files of the public partition are deleted and the staged files take their
-    place. Other months are not touched.
-8. The public partition is read back. Its files and its row count must be the
-    expected ones.
-9. The new summary is written.
+- Every row is adjudicated, and the result is persisted in memory with overflow to
+    disk. The summary and both outputs read this single evaluation.
+- The summary is computed, which checks that rows read equal rows accepted plus rows
+    rejected.
+
+The outputs are then written in the order of the second diagram. Steps 2, 4, 6, and 7
+run only with `--publish-cleaned`.
+
+1. Staging files left by a stopped run are removed. The rejected rows are written to
+    `nyc_quarantine/_staging_YYYY-MM/`, then read back in full to check their columns
+    and their number.
+2. The accepted rows are staged and checked in the same way, under
+    `nyc_cleaned/_staging_YYYY-MM/`.
+3. The previous summary is deleted. From here, the month has no valid result until
+    step 8.
+4. The previous publication receipt is deleted. From here, the cleaned partition is
+    not certified until step 7.
+5. The files of the public quarantine partition are deleted and the staged files take
+    their place. Other months are not touched.
+6. The cleaned partition is replaced in the same way.
+7. Both public partitions are read back. Each must hold exactly the moved files and
+    the expected number of rows. The new receipt is then written.
+8. The new summary is written. Without `--publish-cleaned`, the quarantine partition
+    is read back and checked just before.
 
 A missing raw object, a missing lookup, a lookup with another SHA-256, a repeated
-`LocationID`, or an unexpected schema blocks the month before step 3. A lookup
-problem blocks every requested month. A blocked month changes no object, so an
-earlier quarantine partition and summary stay as they were. The `BLOCKED` line names
-the cause. For a schema, it lists each column that is missing or was not reviewed:
+`LocationID`, or an unexpected schema blocks the month before any row is adjudicated.
+A lookup problem blocks every requested month. A blocked month changes no object, so
+its earlier partitions and markers stay as they were. The `BLOCKED` line names the
+cause. For a schema, it lists each column that is missing or was not reviewed:
 
 ```text
 2026-06: BLOCKED 2026-06 differs from schema variant B: request_source string missing
@@ -121,33 +150,54 @@ the cause. For a schema, it lists each column that is missing or was not reviewe
 
 ## Replay, Failure, and Interruption
 
-Running the command again for a month is always safe and is the way to recover.
+When no other run is writing the month, running the command again is always safe and is
+the way to recover. A replay replaces the outputs of the requested months only, including
+when an output has no row left. What a stopped run leaves depends on the last step it
+completed:
 
-- A replay replaces the partition and the summary of the requested months only.
-    It also replaces them when the new run rejects no row.
-- As long as step 6 has not removed the old summary, a failure leaves the previous
-    result valid. A later failure leaves the month without a summary, and its
-    partition can be empty or partial. Readers must therefore check that the summary
-    exists before using a partition.
+| The run stopped | Summary | Receipt and cleaned partition | Recovery |
+|---|---|---|---|
+| Before step 3 | Unchanged | Unchanged | None needed |
+| After step 3, with the receipt still in place | None | Unchanged | Any successful run of the month |
+| After step 4, before the new receipt | None | No receipt, and the partition can be empty or partial | A run with `--publish-cleaned` |
+| After step 7, before the new summary | None | New and verified | Any successful run of the month |
+
+- After step 3, the quarantine partition can be empty or partial. Its readers must
+    check that the summary exists.
+- A run without `--publish-cleaned` never goes beyond the second row. It restores a
+    missing summary but never a missing receipt.
+- Validating a published month again without the flag leaves its cleaned files and its
+    receipt unchanged. They stay valid, because the raw object and the lookup did not
+    change.
 - A summary with zero rejected rows means that the month was validated and that no
     row was rejected. A missing summary means that there is no valid result.
-- A run that stops while it stages or replaces the partition can leave files under
-    `nyc_quarantine/_staging_YYYY-MM/`. The next run of the month removes them before
-    it stages. A run that stops later leaves none, so an absent staging directory does
-    not prove that the month is valid. Only the summary does.
+- A run that stops while it stages or replaces a partition can leave staging files.
+    The next run of the month removes those of the quarantine. Those under
+    `nyc_cleaned/_staging_YYYY-MM/` stay until the next run with `--publish-cleaned`.
+    An interrupted publication can also leave a pending multipart upload there. Object
+    listings do not show it, and the next run with `--publish-cleaned` removes it too.
+    An absent staging directory does not prove that the month is valid. Only the summary
+    does, and a cleaned month also needs the [reader rule](#reading-a-cleaned-month).
 - The first Ctrl-C cancels the running Spark job, starts no other month, prints the
     report, and exits with status 130. A second Ctrl-C stops the JVM at once, without
     a report.
 - S3A never retries and the AWS SDK retries a request once. A longer storage error
     fails the month. On a cluster, Spark also retries failed tasks.
-- Only one run may write a given month at a time. No lock enforces this.
+- Only one run may write a given month at a time. No lock enforces this. When two runs
+    with `--publish-cleaned` write a month together, one or both can end `FAILED`, and
+    the month can be left without markers. Both can also end `OK` with markers that
+    agree, while the receipt lists files that are no longer stored. The fourth check of
+    the [reader rule](#reading-a-cleaned-month) reveals this case. One single replay
+    with `--publish-cleaned` restores the month. The source catalog describes the
+    [observed cases](../docs/data-sources.md#interruption-storage-failure-and-simultaneous-runs).
 
 After an interruption, the command reads the summary of the running month again. The
-`INTERRUPTED` line then says what to do:
+`INTERRUPTED` line then says what to do. A replay keeps the `--publish-cleaned` flag of
+the interrupted run:
 
 | Message | Action |
 |---|---|
-| `previous result unchanged` | None. The earlier summary and partition are still valid |
+| `previous result unchanged` | None. The earlier markers and partitions did not change. A month that had no receipt still has none |
 | `new result complete` | None. Ctrl-C arrived just after the new summary was written |
 | `no summary, no valid result, replay the month` | Replay. The summary was withdrawn or never existed |
 | `state unknown, replay the month` | Replay. The storage failed or did not answer within five seconds |
@@ -171,24 +221,35 @@ other module. [Interface I3](../docs/architecture.md#interfaces) guarantees that
 accepted raw objects never change. Each limit is tagged `LIMIT:` in the
 [sources](src/main/scala/nyctaxi/).
 
-## Quarantine Layout
+## Output Layout
 
 | Objects | Key inside the bucket |
 |---|---|
 | Rejected rows | `nyc_quarantine/yellow_tripdata/source_month=YYYY-MM/part-*.parquet` |
 | Validation summary | `nyc_metadata/tlc/validation/v1/source_month=YYYY-MM/summary.json` |
-| Staging, which a failed run can leave behind | `nyc_quarantine/_staging_YYYY-MM/` |
+| Quarantine staging, which a failed run can leave behind | `nyc_quarantine/_staging_YYYY-MM/` |
 
-Each file holds the source columns with their source names, types, and values, then
-`rejection_reasons`. A rejected May row has 20 source columns and no
-`request_source`. The `source_month` column comes from the partition path and is not
-repeated in the files, so reading the dataset root returns it once, as a string in
-last position.
+These objects are written only with `--publish-cleaned`:
 
-A month without rejected rows holds one Parquet file with the schema and no row.
-Reading the dataset therefore works even when nothing was rejected. May and the
-later months have different source columns, so a reader of several months merges
-the schemas:
+| Objects | Key inside the bucket |
+|---|---|
+| Accepted rows | `nyc_cleaned/yellow_tripdata/source_month=YYYY-MM/part-*.parquet` |
+| Publication receipt | `nyc_metadata/tlc/cleaned/v1/source_month=YYYY-MM/publication.json` |
+| Cleaned staging, which a failed run can leave behind | `nyc_cleaned/_staging_YYYY-MM/` |
+
+In both datasets, the `source_month` column comes from the partition path and is not
+repeated in the files. Reading the dataset root returns it once, as a string in last
+position. A month without rows holds one Parquet file with the schema and no row, so
+reading the dataset works even when nothing was rejected.
+
+A cleaned file holds the other 23
+[published columns](../docs/cleaned-data-contract.md#published-row), in the order of
+the contract. Every accepted row is written, identical rows included. Any filter that
+applies only to training belongs to M6.1.
+
+A quarantine file holds the source columns with their source names, types, and values,
+then `rejection_reasons`. A rejected May row has 20 source columns and no
+`request_source`, so a reader of several quarantine months merges the schemas:
 
 ```scala
 spark.read.option("mergeSchema", "true").parquet("s3a://nyc-taxi/nyc_quarantine/yellow_tripdata/")
@@ -196,6 +257,107 @@ spark.read.option("mergeSchema", "true").parquet("s3a://nyc-taxi/nyc_quarantine/
 
 May rows then show a NULL `request_source`. The `schemaVariant` of the summary tells
 that the column was absent from the file.
+
+## Reading a Cleaned Month
+
+A cleaned month is usable only when these four checks pass:
+
+1. Its `summary.json` and its `publication.json` both exist.
+2. They agree on `contractVersion`, `source.sha256`, and `reference.lookupSha256`.
+3. `rows.accepted` of the summary equals `cleaned.rows` of the receipt.
+4. The files stored under the cleaned partition of the month are exactly the
+    `cleaned.objects` of the receipt, with the same keys and sizes.
+
+For the fourth check, list `nyc_cleaned/yellow_tripdata/source_month=YYYY-MM/` and compare
+each key and size with the `key` and `bytes` values of the receipt. This check detects two
+runs that wrote the month at the same time and left markers that agree over other files.
+[One writer per month at a time](#replay-failure-and-interruption) stays the supported use.
+
+A summary alone never certifies a cleaned partition, because a run without
+`--publish-cleaned` writes a summary and no receipt.
+
+The checks hold only at the moment they run. A replay of the month, even by a single
+writer, removes the old files before it moves the new ones, so a listing of the partition
+during that time can be empty or partial. A reader therefore reads exactly the files that
+the receipt lists, never the partition directory. It takes the marker keys and the
+partition prefix from the requested month, never from the receipt, and refuses a receipt
+that lists a file twice. After reading, it runs the checks again and requires the same
+receipt. If a listed file is missing, the read fails. If the receipt changed, the reader
+discards what it read. This Python example uses PyArrow only:
+
+```python
+import json
+
+import pyarrow.fs as pafs
+import pyarrow.parquet as pq
+
+BUCKET = "nyc-taxi"
+s3 = pafs.S3FileSystem(access_key="rustfsadmin", secret_key="rustfsadmin",
+                       endpoint_override="localhost:9000", scheme="http", region="us-east-1")
+
+
+def marker(key):
+    with s3.open_input_stream(f"{BUCKET}/{key}") as stream:
+        return json.loads(stream.read())
+
+
+def inputs(doc):
+    return doc["contractVersion"], doc["source"]["sha256"], doc["reference"]["lookupSha256"]
+
+
+def certified(month):
+    """Applies the four checks to the requested month and returns its receipt.
+
+    A missing marker raises FileNotFoundError. Markers of another month or partition, a file
+    listed twice, and any other failed check raise ValueError.
+    """
+    summary = marker(f"nyc_metadata/tlc/validation/v1/source_month={month}/summary.json")
+    receipt = marker(f"nyc_metadata/tlc/cleaned/v1/source_month={month}/publication.json")
+    prefix = f"nyc_cleaned/yellow_tripdata/source_month={month}/"
+    if (summary["sourceMonth"] != month or receipt["sourceMonth"] != month
+            or receipt["cleaned"]["partitionKey"] != prefix):
+        raise ValueError(f"the markers of {month} describe another month or partition")
+    keys = [o["key"] for o in receipt["cleaned"]["objects"]]
+    if len(set(keys)) != len(keys):
+        raise ValueError(f"the receipt of {month} lists a file twice")
+    listed = {f"{BUCKET}/{o['key']}": o["bytes"] for o in receipt["cleaned"]["objects"]}
+    selector = pafs.FileSelector(f"{BUCKET}/{prefix}", recursive=True)
+    stored = {i.path: i.size for i in s3.get_file_info(selector) if i.type == pafs.FileType.File}
+    if (inputs(summary) != inputs(receipt) or summary["rows"]["accepted"] != receipt["cleaned"]["rows"]
+            or stored != listed):
+        raise ValueError(f"{month} is not usable")
+    return receipt
+
+
+def read_month(month):
+    """Reads exactly the listed files, then requires the same receipt.
+
+    source_month comes from the paths.
+    """
+    receipt = certified(month)
+    table = pq.read_table([f"{BUCKET}/{o['key']}" for o in receipt["cleaned"]["objects"]], filesystem=s3)
+    if certified(month) != receipt:
+        raise ValueError(f"{month} changed while it was read")
+    return table
+```
+
+A Spark reader passes the listed files as `s3a://nyc-taxi/<key>` paths, and keeps
+`source_month` through the dataset root:
+
+```scala
+spark.read.option("basePath", "s3a://nyc-taxi/nyc_cleaned/yellow_tripdata/").parquet(files: _*)
+```
+
+Building this `DataFrame` reads no row. Spark reads the files only when an action consumes
+the data. The reader therefore keeps the receipt that it checked first and takes `files`
+from it. It runs the action, then runs the checks again and requires the same receipt as
+the first one, not merely a valid one. Until then, it neither uses nor publishes the
+result, and a result written elsewhere stays staged until this second check passes.
+
+In both cases, the result has the 24 published columns, with `source_month` last. PyArrow
+returns it as a dictionary-encoded string. The
+[rules for consumers](../docs/cleaned-data-contract.md#rules-for-consumers) explain how
+to use them.
 
 ## Validation Summary
 
@@ -236,6 +398,31 @@ Coverage uses counts rather than percentages, so a consumer can add months befor
 computing a share. A missing `payment_type` is a JSON `null`. `nonNull` counts keys
 that are present and `matchedZones` counts keys that the lookup knows.
 
+## Publication Receipt
+
+The receipt is also JSON in format version 1. Here is an excerpt of the 2026-06 receipt
+written on 8 December 2026:
+
+```json
+{
+    "formatVersion" : 1,
+    "contractVersion" : 1,
+    "sourceMonth" : "2026-06",
+    "rows" : {
+        "accepted" : 3837248
+    },
+    "cleaned" : {
+        "partitionKey" : "nyc_cleaned/yellow_tripdata/source_month=2026-06/",
+        "rows" : 3837248
+    }
+}
+```
+
+The full receipt has `source` and `reference` before `rows`, then `runtime` and
+`completedAt` after `cleaned`. These four fields have the same content as in the
+summary of the same run. `cleaned` also has an `objects` list with the key and size of
+each file.
+
 ## Accepted Rows for the Two Branches
 
 [`MonthValidation.adjudicate`](src/main/scala/nyctaxi/validation/MonthValidation.scala)
@@ -246,9 +433,10 @@ their types. Its `rejected` view feeds the quarantine. Code that runs inside
 `persisted` reads the same evaluation as the summary, and the cache is released
 afterwards.
 
-M3.3 will write the accepted view as cleaned Parquet and M4.3 will load it into
-PostgreSQL. Both will run inside this block, in the same Spark job, and neither
-will repeat a rule or read the output of the other.
+Inside this block, [`MonthOutputs`](src/main/scala/nyctaxi/validation/MonthOutputs.scala)
+stages the rejected view. With `--publish-cleaned`, it also stages the accepted view as
+cleaned Parquet. M4.3 will load the same accepted view into PostgreSQL, in the same block
+and the same Spark job. Neither branch repeats a rule or reads the output of the other.
 
 ## Cluster Profile
 
@@ -267,15 +455,16 @@ docker compose exec -T spark-master /opt/spark/bin/spark-submit \
 docker compose exec -T -u root spark-master rm -f /tmp/exo2.jar
 ```
 
-Add a month list after the jar to select months. The driver in `spark-master` reads
-the lookup, hashes the raw objects, moves the quarantine files, and writes the
-summaries. The executors read the raw Parquet ranges, evaluate the rules, and hold
-the persisted month. `spark-submit` ships the application jar to them.
+Arguments go after the jar, as in `/tmp/exo2.jar 2026-06 --publish-cleaned`. The driver
+in `spark-master` reads the lookup, hashes the raw objects, moves the staged files, and
+writes the markers. The executors read the raw Parquet ranges, evaluate the rules, hold
+the persisted month, and write the staged files. `spark-submit` ships the application
+jar to them.
 
 Each worker offers 2 cores and 2 GB, and each executor uses Spark's default 1 GB
-heap. A part of each month goes to the worker disk. In the observed run, the cached
-blocks of one worker reached about 630 MB, in addition to 757 MB of temporary jar
-copies. Both disappear at the end of the application. The
+heap. A part of each month goes to the worker disk. In the observed M3.2 run, the
+cached blocks of one worker reached about 630 MB, in addition to 757 MB of temporary
+jar copies. Both disappear at the end of the application. The
 [direct retrieval guide](../exo1_data_retrieval/docs/direct-retrieval.md#cluster-profile)
 describes the jars downloaded on the first run and the copies that stay in
 `/opt/spark/work`.
@@ -289,9 +478,10 @@ sbt --batch 'compile; testFull; shutdown'
 ```
 
 They run each rule on generated rows, encode the 20 worked examples of the
-contract, and execute the whole flow on a temporary local directory. Failures and
-interruptions are injected through a test file system between the publication steps.
-Some of these tests emit Spark errors on purpose.
+contract, and execute the whole flow with and without `--publish-cleaned` on a
+temporary local directory. Failures and interruptions are injected through a test
+file system between the publication steps. Some of these tests emit Spark errors on
+purpose.
 
 Two suites run only through an explicit command:
 
@@ -301,33 +491,73 @@ sbt --batch 'testOnly nyctaxi.validation.RealDataBaselineSpec; shutdown'
 ```
 
 The first needs RustFS. It creates unique `m32-test-*` buckets and removes its own
-fixtures. The second needs the three trip files and the zone lookup under
-repository-root `data/`, or under `BASELINE_DATA_DIR`. It compares each month with
-the measured baseline of the contract and proves that no amount changed.
+fixtures. It checks every object that a validation or a publication adds, replaces, or
+leaves alone. The second needs the three trip files and the zone lookup under
+repository-root `data/`, or under `BASELINE_DATA_DIR`. It publishes each month to a
+temporary local directory, reads the cleaned files back, compares them with the measured
+baseline of the contract, and proves that no amount changed.
 
-On **7 December 2026**, all **118 ordinary tests** passed twice in fresh sbt
-processes, with the **5 RustFS integration tests** and the **3 real-data tests**.
-The same day, these runs against `nyc-taxi` passed:
+On **8 December 2026**, all **140 ordinary tests** passed in a fresh sbt process, with
+the **6 RustFS integration tests** and the **3 real-data tests**. The same day, these
+runs against `nyc-taxi` passed, in this order:
 
-- `validate` with `local[2]` validated **11,458,193 trip rows** in 103 seconds, sbt
-    startup included, and rejected none.
-- `spark-submit` on the Compose cluster replayed the three months in 68 seconds.
-    Both workers evaluated rows. The summaries differed from the local ones only in
+- `validate --publish-cleaned` with `local[2]` published **11,458,193 trip rows** in
+    122 seconds, sbt startup included.
+- `validate 2026-06 --publish-cleaned` replaced the outputs of June in 48 seconds. The
+    objects of May and July kept their keys, sizes, ETags, and modification times.
+- `validate 2026-06` replaced only the quarantine file and the summary of June, in 41
+    seconds. Its cleaned files and its receipt did not change, and both markers still
+    agreed.
+- `spark-submit` on the Compose cluster published the three months in 83 seconds. Both
+    workers ran tasks, and every published row was identical to the host run.
+
+An independent PyArrow reader measured the published files. The
+[publication evidence](../docs/data-sources.md#verified-cleaned-publication--m33) lists
+its results and the objects changed by each run.
+
+Further trials ran the same day with `local[2]` on a disposable RustFS container that held
+the real May and June files. They wrote June only, and no object of May changed:
+
+- Ctrl-C was sent twice while June was being staged. The command reported
+    `previous result unchanged` and exited with status 130, 0.13 and 0.35 seconds after the
+    signal. The markers and the public files of June did not change.
+- The storage was killed twice after both markers of June were withdrawn. The command
+    reported June as `FAILED` and exited with status 1. After the restart, `validate 2026-06`
+    restored the summary alone, and `validate 2026-06 --publish-cleaned` restored the month.
+- Two simultaneous runs of June were observed four times. These trials characterize what
+    can happen, and simultaneous runs of one month stay unsupported.
+
+The [details of these trials](../docs/data-sources.md#interruption-storage-failure-and-simultaneous-runs)
+are in the source catalog.
+
+These M3.2 runs date from **7 December 2026** and were not repeated:
+
+- Without `--publish-cleaned`, `validate` with `local[2]` took 103 seconds for the three
+    months, sbt startup included, and `spark-submit` on the Compose cluster took 68
+    seconds. Both workers evaluated rows. The summaries of the two runs differed only in
     runtime fields, completion times, and quarantine filenames.
-- `validate 2026-06` replaced the two objects of June. The objects of May and July
-    kept their keys, sizes, ETags, and modification times.
+- In disposable buckets, a `runMain` launch validated June, and SIGINT was sent to
+    replays of two months. During the second month, the command printed the output shown
+    above and exited with status 130 after 0.14 seconds. During the first one, it reported
+    the second as `NOT STARTED`. The same signal sent to the `spark-submit` driver on the
+    cluster gave the same report after 0.22 seconds.
 
-In disposable buckets, a `runMain` launch validated June, and SIGINT was sent to
-replays of two months. During the second month, the command printed the output shown
-above and exited with status 130 after 0.14 seconds. During the first one, it reported
-the second as `NOT STARTED`. The same signal sent to the `spark-submit` driver on the
-cluster gave the same report after 0.22 seconds. The
-[validation evidence](../docs/data-sources.md#verified-shared-validation--m32) lists
-the results and the independent checks.
+The [validation evidence](../docs/data-sources.md#verified-shared-validation--m32) lists
+the results and the independent checks of that day.
 
-The verified platform was macOS 26.5 ARM64 with JDK 21.0.6 on the host and
+On both dates, the platform was macOS 26.5 ARM64 with JDK 21.0.6 on the host and
 JDK 21.0.11 in the Spark containers. It used Scala 2.13.18, sbt 2.0.9, Spark 4.2.0,
-Hadoop S3A 3.5.0, AWS SDK 2.35.4, RustFS 1.0.0, and Docker Engine 29.7.2. No real
-month has a rejected row, so a nonempty quarantine was only exercised with generated
-rows. Other operating systems, HTTPS endpoints, other storage, Ctrl-C delivered
-through the sbt client, and two concurrent runs of one month were not tested.
+Hadoop S3A 3.5.0, RustFS 1.0.0, and Docker Engine 29.7.2. The AWS SDK version recorded
+on 7 December was 2.35.4.
+
+No real month has a rejected row, so a nonempty quarantine was only exercised with
+generated rows. The real May and June files hold no identical rows, so only generated rows
+prove that duplicates are kept. A month without accepted rows was only exercised by ordinary
+tests on a local file system. Ctrl-C after the markers are withdrawn was exercised once on
+RustFS, during the review, as the
+[source catalog](../docs/data-sources.md#limits) records.
+
+The trials on the disposable container were not repeated on the Spark cluster. Every run
+read the same raw file, so wrong rows behind valid markers were not tested. Neither were a
+storage that stops answering without closing its connections, Ctrl-C delivered through the
+sbt client, HTTPS endpoints, other storage, and other operating systems.
