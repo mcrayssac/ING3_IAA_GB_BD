@@ -15,6 +15,13 @@ class StorageLayoutSpec extends AnyFunSuite {
             "nyc_metadata/tlc/validation/v1/source_month=2026-05/summary.json")
     }
 
+    test("cleaned partitions, their staging, and their receipts follow interface I5") {
+        assert(StorageLayout.cleaned(may).value == "nyc_cleaned/yellow_tripdata/source_month=2026-05/")
+        assert(StorageLayout.cleanedStaging(may).value == "nyc_cleaned/_staging_2026-05/")
+        assert(StorageLayout.publicationReceipt(may).value ==
+            "nyc_metadata/tlc/cleaned/v1/source_month=2026-05/publication.json")
+    }
+
     test("the same key resolves below a bucket and below a local directory") {
         val key = StorageKey("nyc_raw/a")
         assert(StorageLayout.uri(StorageLayout.bucketRoot("nyc-taxi"), key) == "s3a://nyc-taxi/nyc_raw/a")

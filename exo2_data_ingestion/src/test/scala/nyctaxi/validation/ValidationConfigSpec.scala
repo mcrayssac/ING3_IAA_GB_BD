@@ -7,7 +7,7 @@ class ValidationConfigSpec extends AnyFunSuite {
     test("defaults select all months on local[2], and a subset keeps its order") {
         val defaults = ValidationConfig.parse(Map.empty)
         assert(defaults.months == Month.selected && defaults.master == "local[2]")
-        assert(defaults.storage.bucket == "nyc-taxi")
+        assert(defaults.storage.bucket == "nyc-taxi" && !defaults.publishCleaned)
         assert(ValidationConfig.parse(Map("TAXI_MONTHS" -> "2026-07, 2026-05")).months ==
             Vector(Month("2026-07"), Month("2026-05")))
     }

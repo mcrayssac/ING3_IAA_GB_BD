@@ -42,6 +42,7 @@ class ValidateSpec extends AnyFunSuite {
         val out = new ByteArrayOutputStream()
         Console.withOut(out)(Validate.main(Array("--help")))
         assert(out.toString(UTF_8).startsWith("Usage: validate [months] | --help"))
+        assert(out.toString(UTF_8).contains("validate [months] --publish-cleaned"))
     }
 
     test("a positional month list overrides TAXI_MONTHS") {
@@ -51,11 +52,29 @@ class ValidateSpec extends AnyFunSuite {
         assert(Validate.parse(Array("2026-06,2026-05"), env).months == Vector(june, may))
     }
 
+    test("--publish-cleaned is off by default and combines with the month list in either order") {
+        val flag = "--publish-cleaned"
+        val env = Map("TAXI_MONTHS" -> "2026-07")
+        def parsed(args: String*) = {
+            val config = Validate.parse(args.toArray, env)
+            (config.publishCleaned, config.months.map(_.value))
+        }
+        assert(parsed() == ((false, Vector("2026-07"))))
+        assert(parsed("2026-06") == ((false, Vector("2026-06"))))
+        assert(parsed(flag) == ((true, Vector("2026-07"))))
+        assert(parsed("2026-06,2026-05", flag) == ((true, Vector("2026-06", "2026-05"))))
+        assert(parsed(flag, "2026-06,2026-05") == ((true, Vector("2026-06", "2026-05"))))
+    }
+
     test("invalid arguments and settings exit 2 before any run, without credentials") {
         val env = Map("S3_SECRET_KEY" -> secret)
         val invalid = Vector(
             (Array("2026-05", "2026-06"), env),
             (Array("--refresh"), env),
+            (Array("--publish-cleaned", "--refresh"), env),
+            (Array("--publish-cleaned", "--help"), env),
+            (Array("--publish-cleaned", "--publish-cleaned"), env),
+            (Array("2026-05", "--publish-cleaned", "2026-06"), env),
             (Array("2026-08"), env),
             (Array.empty[String], env + ("SPARK_MASTER" -> "yarn")),
             (Array.empty[String], env + ("S3_ENDPOINT" -> s"http://$secret@localhost:9000"))
