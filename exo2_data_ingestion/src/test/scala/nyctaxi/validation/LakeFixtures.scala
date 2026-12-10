@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path}
 import nyctaxi.contract.{Month, SchemaVariant, SourceSchema, StorageKey, StorageLayout}
 import nyctaxi.shared.{Digest, FaultyFileSystem, TemporaryDirectory}
+import nyctaxi.warehouse.MemoryWarehouse
 import org.scalatest.Suite
 import scala.collection.mutable.ArrayBuffer
 import scala.jdk.CollectionConverters._
@@ -30,10 +31,13 @@ trait LakeFixtures extends TripFixtures { this: Suite =>
         Files.readAllBytes(part)
     }
 
-    /** One local lake root, prepared with a lookup and, when given, raw months. */
+    /** One local lake root, prepared with a lookup and, when given, raw months. Its warehouse is held in
+      * memory and receives rows only from the runs that load it.
+      */
     protected final class LocalLake(months: (Month, Seq[SourceRow])*) {
         val directory: Path = TemporaryDirectory.create("validation-lake-")
         val root: String = directory.toUri.toString
+        val warehouse: MemoryWarehouse = new MemoryWarehouse()
         put(StorageLayout.zoneLookup, lookup)
         months.foreach { case (month, rows) => putRaw(month, rows) }
 
@@ -52,19 +56,29 @@ trait LakeFixtures extends TripFixtures { this: Suite =>
         def run(months: Month*): ValidationReport = run(Digest.sha256(lookup), months: _*)
 
         def run(lookupSha256: String, months: Month*): ValidationReport =
-            runner(lookupSha256, publishCleaned = false).run(months.toVector)
+            runner(lookupSha256, publishCleaned = false, loadWarehouse = false).run(months.toVector)
 
         /** Validates the months and publishes their cleaned rows. */
         def publish(months: Month*): ValidationReport =
-            runner(Digest.sha256(lookup), publishCleaned = true).run(months.toVector)
+            runner(Digest.sha256(lookup), publishCleaned = true, loadWarehouse = false).run(months.toVector)
 
-        private def runner(lookupSha256: String, publishCleaned: Boolean): ValidationRunner =
+        /** Validates the months and loads their accepted rows into the warehouse. */
+        def load(months: Month*): ValidationReport =
+            runner(Digest.sha256(lookup), publishCleaned = false, loadWarehouse = true).run(months.toVector)
+
+        /** Validates the months, publishes their cleaned rows, and loads them into the warehouse. */
+        def publishAndLoad(months: Month*): ValidationReport =
+            runner(Digest.sha256(lookup), publishCleaned = true, loadWarehouse = true).run(months.toVector)
+
+        private def runner(lookupSha256: String, publishCleaned: Boolean, loadWarehouse: Boolean)
+            : ValidationRunner =
             new ValidationRunner(
                 spark,
                 root,
                 "http://test",
                 lookupSha256,
                 publishCleaned,
+                Option.when(loadWarehouse)(warehouse),
                 log = logged += _
             )
 
