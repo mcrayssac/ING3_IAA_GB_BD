@@ -244,8 +244,9 @@ reading the dataset works even when nothing was rejected.
 
 A cleaned file holds the other 23
 [published columns](../docs/cleaned-data-contract.md#published-row), in the order of
-the contract. Every accepted row is written, identical rows included. Any filter that
-applies only to training belongs to M6.1.
+the contract. Every accepted row is written, identical rows included. The
+[prediction specification](../docs/prediction-specification.md#eligible-trips) defines the
+exclusions that apply only to its training, validation, and test datasets.
 
 A quarantine file holds the source columns with their source names, types, and values,
 then `rejection_reasons`. A rejected May row has 20 source columns and no

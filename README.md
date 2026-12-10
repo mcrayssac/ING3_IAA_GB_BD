@@ -25,7 +25,8 @@ validation summary for each month.
 M3.3 publishes the accepted rows as cleaned Parquet, with a receipt for each month.
 It was verified on 8 December 2026, on the host and on the Spark cluster.
 M4.1 defines the business questions and the dimensional model of the warehouse.
-M4.2, M5.1, and M6.1 are ready to start.
+M6.1 defines the target, the inputs, and the evaluation protocol of the fare estimate.
+M4.2, M5.1, and M6.2 are ready to start.
 
 ## Project Structure
 
@@ -57,6 +58,9 @@ columns, validation rules, quality flags, and handling of rejected rows.
 
 See the [dimensional model](docs/dimensional-model.md) for the business questions,
 warehouse tables, join policy, and column mapping.
+
+See the [prediction specification](docs/prediction-specification.md) for the fare target,
+the inputs known at pickup, the training, validation, and test months, and the evaluation protocol.
 
 ## Setup
 
