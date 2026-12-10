@@ -90,7 +90,7 @@ Docker Compose network.
 | `PG_DATABASE` | `nyc_taxi` | same | `exo2`, `exo3`, `exo4` |
 | `PG_USER` | `nyc_taxi` | same | `exo2`, `exo3`, `exo4` |
 | `PG_PASSWORD` | no default | same | `exo2`, `exo3`, `exo4` |
-| `PG_SCHEMA` | `dw` | same | `exo2`, `exo3`, `exo4` |
+| `PG_SCHEMA` | `dw` | same | `exo2`, `exo4` |
 
 Both M2.2 entry points use the same retrieval engine. The `retrieve` task accepts
 optional positional months and directory, overriding the process environment.
