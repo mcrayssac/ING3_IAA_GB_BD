@@ -491,6 +491,67 @@ make simultaneous runs of a month supported.
 See the [validation guide](../exo2_data_ingestion/README.md) for commands, replay, and the
 receipt format.
 
+## Verified Warehouse Load — M4.3
+
+On **2026-12-10**, `validate --load-warehouse` loaded the accepted rows of the three raw
+objects into `dw.fact_trip` of the local `nyc_taxi` database, after `creation.sql` and
+`insertion.sql` had run again. SQL queries on PostgreSQL 18.7 measured the table after
+each run. The row, flag, and amount values below equal those that PyArrow measured on the
+[cleaned files](#verified-cleaned-publication--m33), and the date keys follow the
+[date and time policy](dimensional-model.md#date-and-time-policy).
+
+| Result | 2026-05 | 2026-06 | 2026-07 |
+|---|---:|---:|---:|
+| Rows loaded, equal to `rows.accepted` of the summary | 4,090,836 | 3,837,248 | 3,530,109 |
+| Rows without `pickup_date_key` | 13 | 16 | 39 |
+| `dropoff_before_pickup` | 0 | 1 | 1 |
+| `pickup_outside_source_month` | 14 | 17 | 46 |
+| `above_review_marker:trip_distance` | 64 | 67 | 61 |
+| `request_source` NULL | Every row | 2,824,068 | 2,560,692 |
+| Sum of `total_amount`, in US dollars | 124,709,721.43 | 117,093,902.13 | 106,056,209.55 |
+
+The table holds **11,458,193 rows**: 11,458,125 with a date key and 68 without. The
+`unnest(quality_flags)` query of BQ12 counts 271 flag occurrences on 271 flagged trips. No
+pickup is NULL, every date key equals the wall-clock date of its pickup, and every
+`pickup_hour` equals its wall-clock hour. No row of the three files holds an unrecognized
+code or zone, so the six `_unrecognized` columns are NULL everywhere.
+
+Before the runs, `dw.fact_trip` already held 11,458,193 rows, with `trip_id` values from
+19,132,690 to 30,590,882, left by an earlier trial load. Three runs followed in this
+order, and each exited with status 0:
+
+1. `validate --load-warehouse` on the host, with `local[2]`, took 724 seconds, sbt
+    startup included. It replaced the rows of the three months, which received the
+    `trip_id` values 30,590,883 to 42,049,075.
+2. `validate 2026-06 --load-warehouse` on the host took 242 seconds. June received new
+    `trip_id` values and kept its row count. The rows of May and July kept their `trip_id`
+    values and the hash of their full rows. In RustFS, only the summary and the quarantine
+    file of June changed, and the cleaned files and the receipts kept their ETags.
+3. `spark-submit` with `--publish-cleaned --load-warehouse` on the Compose cluster took
+    482 seconds. With `--verbose`, it showed that `--packages` replaced the
+    `spark.jars.packages` value of `spark-defaults.conf`, and it resolved both packages.
+    One worker finished 60 tasks and the other 69. For each month, the hash of the rows
+    without `trip_id` equals that of run 2. Both markers of each month agreed, each
+    receipt listed exactly the 4 stored files, and each receipt was written about 20
+    milliseconds before its summary.
+
+After every run, the nine tables of `dw` and the rows of the eight dimensions kept their
+checksums. No log contained the password.
+
+A [test suite](../exo2_data_ingestion/README.md#tests-and-verified-platform) ran the same
+load on a disposable database the same day. Spark's default binding of timestamps stored
+2026-03-08 02:30, a skipped hour in New York, as 03:30 under a New York JVM time zone, and
+2026-03-29 02:30 as 03:30 under a Paris one. Through the load, both values stayed exact.
+
+### Warehouse Load Limits
+
+- A failed load was tested only through a foreign key violation on the disposable database
+    and through an in-memory warehouse. Ctrl-C during a real JDBC insert was not tested.
+- No executor was lost, so the duplicates that a task run again after its commit would
+    insert were not observed.
+- Two simultaneous runs of one month and a server that stops answering were not tested.
+- The load used PostgreSQL 18.7 only.
+
 ## Yellow-Taxi Dictionary
 
 The one-page PDF opens and identifies itself as the yellow-taxi dictionary.

@@ -21,7 +21,7 @@ named in the [interface table](#interfaces).
 3. Branch 1 of the job writes the validated data as cleaned Parquet to `nyc_cleaned/`, when the
    job runs with `--publish-cleaned`.
 4. Branch 2 of the job transforms the same validated data in memory and writes it to the
-   PostgreSQL warehouse through JDBC.
+   PostgreSQL warehouse through JDBC, when the job runs with `--load-warehouse`.
 5. `exo3_sql_olap` creates the warehouse tables and inserts reference data before branch 2 runs.
 6. `exo4_dashboard` reads the warehouse. Its exploratory analysis reads `nyc_cleaned/`.
 7. `exo5_ml_prediction_service` trains on `nyc_cleaned/` and saves a model artifact.
@@ -65,7 +65,7 @@ this table accurate. Consumers depend only on what the interface states.
 | I4 | RustFS to `exo2` | `exo2` reads exactly `s3a://nyc-taxi/nyc_raw/yellow_tripdata_YYYY-MM.parquet` for each requested month, and the zone lookup of reference snapshot `20260919T204934Z` (I11). A missing object, another lookup checksum, a repeated `LocationID`, or a schema outside the contract variant of the month blocks the month before any object changes. See the [validation guide](../exo2_data_ingestion/README.md). | M3.2 |
 | I5 | `exo2` branch 1 to RustFS | Cleaned Parquet dataset at `s3a://nyc-taxi/nyc_cleaned/yellow_tripdata/`, partitioned by `source_month=YYYY-MM` and written only with `--publish-cleaned`. The files hold every accepted row with 23 columns, and the partition path carries `source_month`. The [cleaned data contract](cleaned-data-contract.md) defines column names, types, validation rules, and quality flags. Rejected rows stay outside both branch outputs, at `s3a://nyc-taxi/nyc_quarantine/yellow_tripdata/` with the same partitioning. The validation summary of each month is written last, at `s3a://nyc-taxi/nyc_metadata/tlc/validation/v1/source_month=YYYY-MM/summary.json`. A month without a summary has no valid result. The publication receipt of a cleaned partition is written just before the summary, at `s3a://nyc-taxi/nyc_metadata/tlc/cleaned/v1/source_month=YYYY-MM/publication.json`. Rows are staged outside the datasets, under `s3a://nyc-taxi/nyc_quarantine/_staging_YYYY-MM/` and `s3a://nyc-taxi/nyc_cleaned/_staging_YYYY-MM/`. A run that stops while it stages or replaces a partition can leave files there. The next run that stages the same output of the month removes them first. | M3.1 (contract), M3.2 (quarantine, summary), M3.3 (cleaned files, receipt) |
 | I6 | `exo3` to PostgreSQL | Database `nyc_taxi`, schema `dw`. Scripts `exo3_sql_olap/creation.sql` then `exo3_sql_olap/insertion.sql`. Tables and constraints follow the [dimensional model](dimensional-model.md) of M4.1. | M4.1 (model), M4.2 (scripts) |
-| I7 | `exo2` branch 2 to PostgreSQL | JDBC writes into the existing `dw` tables only. Branch 2 never creates or alters tables. | M4.3 |
+| I7 | `exo2` branch 2 to PostgreSQL | JDBC writes into the existing `dw` tables only, and only with `--load-warehouse`. Branch 2 never creates, alters, or empties a table and never adds a dimension member. For each month, it deletes the rows of `dw.fact_trip` whose `source_month` is the month, appends the accepted rows from the executors, and checks that their count equals `rows.accepted` of the summary. This runs after the public partitions are verified and before the publication receipt and the summary. A month is complete in the warehouse only when its summary exists and `dw.fact_trip` holds `rows.accepted` rows of it. See the [warehouse load](../exo2_data_ingestion/README.md#branch-2-warehouse-load). | M4.3 |
 | I8 | PostgreSQL to `exo4` | Read-only access to `dw` with the connection settings below. Analytical queries are stored in `exo3_sql_olap/`. | M5.2 (connection), M4.4 (queries) |
 | I9 | RustFS to `exo4` and `exo5` | Read-only access to `nyc_cleaned/yellow_tripdata/` following the I5 contract. A month is usable only when four checks pass. Its `summary.json` and its `publication.json` both exist. They agree on `contractVersion`, `source.sha256`, and `reference.lookupSha256`. `rows.accepted` of the summary equals `cleaned.rows` of the receipt. The files stored under the cleaned partition of the month are exactly the `cleaned.objects` of the receipt, with the same keys and sizes. A summary alone never certifies a cleaned partition. The checks hold only when they run, so a reader reads exactly the files that the receipt lists, never the partition directory, and runs the checks again after reading. See [how to read a cleaned month](../exo2_data_ingestion/README.md#reading-a-cleaned-month). | M3.3 (reader rule), M5.1, M6.2 (access) |
 | I10 | `exo5` training to inference | Training saves the model artifact in `exo5_ml_prediction_service/models/`. The inference script loads it from there. | M6.3 |
@@ -148,6 +148,15 @@ Without the flag, nothing under `nyc_cleaned/` changes. The
 writes, replay, the output layout, the fields of both markers, and the cluster
 commands.
 
+M4.3 adds the `--load-warehouse` flag to the same commands, alone or with
+`--publish-cleaned`. The `PG_*` variables are read only with this flag. The run
+checks the contract version and reads the dates of `dw.dim_date` once, then replaces
+the rows of each month in `dw.fact_trip` before its markers are written. In the cluster
+profile, `spark-submit` receives the PostgreSQL JDBC driver through `--packages`, which
+also lists the S3A package, because the option replaces `spark.jars.packages`. The
+[warehouse load](../exo2_data_ingestion/README.md#branch-2-warehouse-load) defines the
+mapping, the checks, replay, and the cluster command.
+
 The Spark JDBC URL is `jdbc:postgresql://${PG_HOST}:${PG_PORT}/${PG_DATABASE}`.
 A dashboard tool that does not read environment variables uses the same connection values.
 The RustFS credentials are the development values of the local stack. `PG_PASSWORD` is read
@@ -180,13 +189,13 @@ M2.4 and the full reproduction in M8.1. Each owner task implements them, and M8.
 | D11 | The warehouse is a snowflake: one trip fact table, a zone dimension normalized into borough and service zone, a calendar, and four dictionary code dimensions. The [dimensional model](dimensional-model.md) of M4.1 defines it, and M4.2 creates it. | The assignment asks for snowflake tables, the zone lookup holds the only hierarchy of the reference data, and every business question counts or sums trips. |
 | D12 | `exo2` writes cleaned Parquet only when `validate` runs with `--publish-cleaned` | A run without the flag keeps the M3.2 behavior, and it can restore a missing summary without touching cleaned files that a receipt certifies. |
 | D13 | A publication receipt, separate from the validation summary, certifies each cleaned partition | Runs without the flag also write the summary, so only a receipt written after the cleaned files are verified can list them. |
+| D14 | `exo2` loads the warehouse only when `validate` runs with `--load-warehouse` | A run without the flag needs no PostgreSQL service or password and keeps the M3.2 and M3.3 behavior, and both flags combine in one job. |
+| D15 | A load replaces every row of one `source_month` in `fact_trip` and checks their count before the summary is written | `source_month` ties each row to one file and one summary, so a replay removes earlier rows without a trip identifier, and the summary tells readers that the rows are complete. |
 
 ## Open Points
 
 These points belong to later tasks and are not resolved here.
 
-- **M4.3** defines how the JDBC driver of `exo2` runs in the cluster profile. M3.2 settled the rest in the [validation guide](../exo2_data_ingestion/README.md#cluster-profile).
-- **M4.3** defines how a month is reloaded in the warehouse without duplicates.
 - **M5.1** chooses where the Marimo notebooks are stored.
 - **M5.2** selects the dashboard tool.
 - **M6.1** chooses the fare column used as the prediction target and the input features.
