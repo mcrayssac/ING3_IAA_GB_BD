@@ -1,6 +1,6 @@
 # Project Roadmap
 
-[![Detailed project Gantt showing 26 tasks across M1–M8 and illustrative dependency steps 00–10. As of 8 December 2026, M4.3, M5.1, and M6.1 are ready to start, and milestones M1 and M2 with tasks M1.1 to M1.3 and M2.1 to M2.4 are complete, as are tasks M3.1 to M3.3, M4.1, and M4.2. Optional extensions and three transversal activities remain on the roadmap.](diagrams/roadmap-gantt.svg)](diagrams/roadmap-gantt.svg)
+[![Detailed project Gantt showing 26 tasks across M1–M8 and illustrative dependency steps 00–10. As of 10 December 2026, M4.4, M5.1, M5.2, and M6.1 are ready to start, and milestones M1 and M2 with tasks M1.1 to M1.3 and M2.1 to M2.4 are complete, as are tasks M3.1 to M3.3 and M4.1 to M4.3. Optional extensions and three transversal activities remain on the roadmap.](diagrams/roadmap-gantt.svg)](diagrams/roadmap-gantt.svg)
 
 [Editable Excalidraw source](diagrams/roadmap-gantt.excalidraw).
 
@@ -14,13 +14,14 @@ Build a reproducible pipeline using yellow taxi records for **May, June, and Jul
 
 The tasks below provide a basis for allocation between both collaborators. Each task has a stable ID, an expected output, and explicit prerequisites. A prerequisite's accepted output must be available before the dependent task can be completed. Planned dates, effort estimates, and owners remain unset.
 
-As of **8 December 2026**, **M1, M2, and tasks M3.1 to M3.3, M4.1, and M4.2 are complete**. M2 covers
+As of **10 December 2026**, **M1, M2, and tasks M3.1 to M3.3 and M4.1 to M4.3 are complete**. M2 covers
 source identification, local retrieval, RustFS publication, and direct retrieval.
 M3.1 defines the cleaned data contract, and M3.2 applies it to the raw files in Spark.
 M3.3 publishes the accepted rows as cleaned Parquet.
-M4.1 defines the business questions and the dimensional model of the warehouse, and M4.2
-creates its tables and reference data in PostgreSQL.
-**M4.3, M5.1, and M6.1 are ready to start** because their prerequisites are complete.
+M4.1 defines the business questions and the dimensional model of the warehouse, M4.2
+creates its tables and reference data in PostgreSQL, and M4.3 loads the accepted rows into
+its fact table.
+**M4.4, M5.1, M5.2, and M6.1 are ready to start** because their prerequisites are complete.
 Ready does not mean implementation has begun. Completion and readiness labels in the
 Gantt record this status without changing its dependency steps. Other tasks remain
 uncompleted.
@@ -182,7 +183,16 @@ scripts can run again on a loaded warehouse without changing an existing member 
 row. A test run on a disposable database passed **123 checks**, and the local `nyc_taxi`
 database holds the schema with an empty fact table.
 
-**M4.3 is ready to start**. M4.2 and M3.2 are complete. M4.3 applies warehouse transformations in memory within the shared Spark job and inserts trip rows into the existing schema.
+**M4.3 is complete.** With `--load-warehouse`, the
+[validation command](../exo2_data_ingestion/README.md#branch-2-warehouse-load), accepted on
+**10 December 2026**, maps the accepted rows of each month to `dw.fact_trip` in memory, in the
+same Spark job as the quarantine and the cleaned Parquet. It replaces the rows of the
+`source_month` and checks their count against the validation summary before the markers are
+written. The load of the three months put **11,458,193 rows** into `nyc_taxi`, with 68 rows
+without a date key and 271 flags on 271 trips, as the dimensional model predicts. Dimensions and
+tables did not change.
+
+**M4.4 is ready to start**. M4.3 is complete.
 
 ### M5. Dashboard — Exercise 4
 
@@ -195,6 +205,10 @@ database holds the schema with an empty fact table.
 **M5.1 is ready to start**. It explores the cleaned Parquet of M3.3, after the
 [four reader checks](../exo2_data_ingestion/README.md#reading-a-cleaned-month), and selects
 indicators for the business questions of M4.1.
+
+**M5.2 is ready to start**. It reads `dw` with the connection settings of the
+[architecture](architecture.md#configuration), and uses a month only when the
+[warehouse rule](../exo2_data_ingestion/README.md#branch-2-warehouse-load) holds.
 
 ### M6. Fare Prediction — Exercise 5
 
