@@ -160,7 +160,7 @@ records the results, versions, and limitations.
 | M4.4 | Implement analytical SQL queries and expected results | M4.3 |
 
 **M4.1 is complete.** The [dimensional model](dimensional-model.md), accepted on
-**7 December 2026**, defines twelve business questions and a snowflake model: one fact
+**8 December 2026**, defines twelve business questions and a snowflake model: one fact
 table at the grain of an accepted trip, a zone dimension normalized into borough and
 service zone, a generated calendar, and four dictionary code dimensions. It fixes the
 join policy, the date and time policy, the logical schema, and the column mapping that
