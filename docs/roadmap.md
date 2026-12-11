@@ -1,6 +1,6 @@
 # Project Roadmap
 
-[![Detailed project Gantt showing 26 tasks across M1–M8 and illustrative dependency steps 00–10. As of 10 December 2026, M4.4, M5.1, M5.2, and M6.1 are ready to start, and milestones M1 and M2 with tasks M1.1 to M1.3 and M2.1 to M2.4 are complete, as are tasks M3.1 to M3.3 and M4.1 to M4.3. Optional extensions and three transversal activities remain on the roadmap.](diagrams/roadmap-gantt.svg)](diagrams/roadmap-gantt.svg)
+[![Detailed project Gantt showing 26 tasks across M1–M8 and illustrative dependency steps 00–10. As of 11 December 2026, M5.1, M5.2, and M6.1 are ready to start, and milestones M1 and M2 with tasks M1.1 to M1.3 and M2.1 to M2.4 are complete, as are tasks M3.1 to M3.3 and M4.1 to M4.4. Optional extensions and three transversal activities remain on the roadmap.](diagrams/roadmap-gantt.svg)](diagrams/roadmap-gantt.svg)
 
 [Editable Excalidraw source](diagrams/roadmap-gantt.excalidraw).
 
@@ -14,14 +14,15 @@ Build a reproducible pipeline using yellow taxi records for **May, June, and Jul
 
 The tasks below provide a basis for allocation between both collaborators. Each task has a stable ID, an expected output, and explicit prerequisites. A prerequisite's accepted output must be available before the dependent task can be completed. Planned dates, effort estimates, and owners remain unset.
 
-As of **10 December 2026**, **M1, M2, and tasks M3.1 to M3.3 and M4.1 to M4.3 are complete**. M2 covers
+As of **11 December 2026**, **M1, M2, M4, and tasks M3.1 to M3.3 are complete**. M2 covers
 source identification, local retrieval, RustFS publication, and direct retrieval.
 M3.1 defines the cleaned data contract, and M3.2 applies it to the raw files in Spark.
 M3.3 publishes the accepted rows as cleaned Parquet.
 M4.1 defines the business questions and the dimensional model of the warehouse, M4.2
-creates its tables and reference data in PostgreSQL, and M4.3 loads the accepted rows into
-its fact table.
-**M4.4, M5.1, M5.2, and M6.1 are ready to start** because their prerequisites are complete.
+creates its tables and reference data in PostgreSQL, M4.3 loads the accepted rows into
+its fact table, and M4.4 answers the twelve business questions with read-only queries.
+M4 covers tasks M4.1 to M4.4.
+**M5.1, M5.2, and M6.1 are ready to start** because their prerequisites are complete.
 Ready does not mean implementation has begun. Completion and readiness labels in the
 Gantt record this status without changing its dependency steps. Other tasks remain
 uncompleted.
@@ -192,7 +193,14 @@ written. The load of the three months put **11,458,193 rows** into `nyc_taxi`, w
 without a date key and 271 flags on 271 trips, as the dimensional model predicts. Dimensions and
 tables did not change.
 
-**M4.4 is ready to start**. M4.3 is complete.
+**M4.4 is complete.** The [analytical queries](../exo3_sql_olap/README.md#analytical-queries),
+verified on **11 December 2026**, answer BQ1 to BQ12 with one read-only SQL file each in
+`exo3_sql_olap/queries/`, the interface I8 that M5.3 reads. A test run on a disposable
+database passed **163 checks** on the query files, and the full suite **286 checks**. On
+`nyc_taxi`, `check_results.sh` ran the twelve files in one `REPEATABLE READ, READ ONLY`
+transaction ended by `ROLLBACK`, and **30 checks** matched the reference values of the load:
+11,458,125 trips with a date key and 68 without, 271 flags, and the `total_amount` sum of each
+file. The validation summaries were the same before and after. No index was added.
 
 ### M5. Dashboard — Exercise 4
 

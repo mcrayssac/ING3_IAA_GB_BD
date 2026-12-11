@@ -558,6 +558,62 @@ above, and for each month 0 rows without the key of a date that `dw.dim_date` ho
 - Two simultaneous runs of one month and a server that stops answering were not tested.
 - The load used PostgreSQL 18.7 only.
 
+## Verified Analytical Queries — M4.4
+
+On **2026-12-11**, the twelve [query files](../exo3_sql_olap/README.md#analytical-queries)
+ran on the `nyc_taxi` database that M4.3 loaded, on PostgreSQL 18.7, in one
+`REPEATABLE READ, READ ONLY` transaction ended by `ROLLBACK`. In the same transaction, the
+[warehouse rule](../exo2_data_ingestion/README.md#branch-2-warehouse-load) first returned the
+`rows.accepted` count of each summary and no row without the key of a date that `dw.dim_date`
+holds. The three summaries had the same bytes before and after the run. The results below
+agree with the [load](#verified-warehouse-load--m43) and with the summaries.
+
+| Result | 2026-05 | 2026-06 | 2026-07 | Query |
+|---|---:|---:|---:|---|
+| Trips with a date key, by pickup month | 4,090,823 | 3,837,239 | 3,530,063 | BQ1 |
+| Sum of `total_amount` by pickup month, in US dollars | 124,709,160.83 | 117,093,650.68 | 106,054,738.04 | BQ6 |
+| Flagged trips, by source file | 78 | 85 | 108 | BQ12 |
+| Trips without a date key, by source file | 13 | 16 | 39 | BQ12 |
+
+The 68 trips without a date key hold 2,283.56 US dollars, so the months hold 347,857,549.55 of
+the 347,859,833.11 that the three files report. For each file and payment code, BQ12 returned
+the trips and the non-NULL count of every field that `coverageByPaymentType` of the summary
+gives, and its flag occurrences equal the `flags` counts. BQ5 counts 945,874 trips at an airport
+zone, 40,943 of them with an airport at both ends. BQ7 counts 2,938,598 Flex Fare trips and
+7,342,917 card trips, of which BQ8 uses 7,341,148 for the tip rate. BQ10 counts 2,938,598 trips
+without a rate code.
+
+| File | Rows | Through a cursor, seconds | With `EXPLAIN (ANALYZE, BUFFERS)`, seconds |
+|---|---:|---:|---:|
+| `bq01_daily_monthly_trips.sql` | 96 | 2.7 | 4.2 |
+| `bq02_weekday_hour_trips.sql` | 170 | 3.7 | 6.1 |
+| `bq03_zone_trips.sql` | 549 | 3.4 | 2.9 |
+| `bq04_zone_borough_flows.sql` | 46,070 | 3.8 | 2.6 |
+| `bq05_airport_trips.sql` | 48 | 3.0 | 2.9 |
+| `bq06_amount_components.sql` | 37 | 20.7 | 9.3 |
+| `bq07_payment_types.sql` | 25 | 3.0 | 1.9 |
+| `bq08_card_tips.sql` | 33 | 3.4 | 3.1 |
+| `bq09_vendors.sql` | 26 | 3.8 | 4.3 |
+| `bq10_rate_codes.sql` | 8 | 4.2 | 2.4 |
+| `bq11_trip_distributions.sql` | 12 | 39.9 | 37.1 |
+| `bq12_file_quality.sql` | 38 | 8.9 | 4.8 |
+
+Every plan except that of BQ5 reads `dw.fact_trip` with a parallel sequential scan and two
+workers. BQ5 keeps the airport trips during a sequential scan without workers. Through a cursor,
+PostgreSQL uses no parallel worker. No new index was created.
+
+### Analytical Query Limits
+
+- The files take no parameter and always read the three months. A dashboard that shows one
+    month filters their rows.
+- With the default `work_mem` of 4 MB, BQ4, BQ6, BQ8, BQ9, and BQ11 spill to disk, BQ11 up to
+    about 950 MB for the sorts of its percentiles. No other memory setting was tested.
+- No code or zone of the three files is unrecognized, so the `(unrecognized)` groups were
+    tested only on the fixture of `queries_test.sql`.
+- The database collation `en_US.utf8` of the Alpine image sorts like `C`. The fixture also
+    ran with the ICU collation `und-x-icu` on the text columns. No other PostgreSQL version was
+    tested.
+
 ## Yellow-Taxi Dictionary
 
 The one-page PDF opens and identifies itself as the yellow-taxi dictionary.
