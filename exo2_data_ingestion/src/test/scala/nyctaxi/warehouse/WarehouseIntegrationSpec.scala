@@ -2,7 +2,7 @@ package nyctaxi.warehouse
 
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Paths}
-import java.sql.{ResultSet, SQLException}
+import java.sql.{Connection, ResultSet, SQLException}
 import java.time.{Instant, LocalDateTime, ZoneId, ZoneOffset}
 import java.time.format.DateTimeFormatter
 import java.util.TimeZone
@@ -168,6 +168,15 @@ class WarehouseIntegrationSpec extends AnyFunSuite with TripFixtures {
         times("2026-10-25T02:30", "2026-10-25T02:50")
     ).map(trip(_: _*))
 
+    /** The check of the warehouse rule, as the validation guide gives it, for one month. */
+    private val readerCheck = """SELECT count(trip_id) AS trips,
+        |    count(*) FILTER (
+        |        WHERE pickup_date_key IS NULL
+        |            AND tpep_pickup_datetime::date IN (SELECT full_date FROM dw.dim_date)
+        |    ) AS trips_without_date_key
+        |FROM dw.fact_trip
+        |WHERE source_month = ?""".stripMargin
+
     private def accepted(month: Month, rows: Seq[SourceRow]): DataFrame =
         MonthValidation.adjudicate(raw(rows, SourceSchema.B), month, (1 to 265).toSet).accepted
 
@@ -323,6 +332,37 @@ class WarehouseIntegrationSpec extends AnyFunSuite with TripFixtures {
         val missing = rows - 1
         assert(keys.getMessage.endsWith(s"holds $missing rows of 2026-06 without their calendar key"))
         assert(ordered(load(june)) == ordered(juneExpected))
+    }
+
+    test("the reader check reads one snapshot and refuses a right count without its date keys") {
+        Using.resource(new Driver().connect(disposable.url, disposable.properties)) { reader =>
+            reader.setAutoCommit(false)
+            reader.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ)
+            reader.setReadOnly(true)
+            def check(): (Long, Long) = Using.resource(reader.prepareStatement(readerCheck)) { statement =>
+                statement.setString(1, june.value)
+                val result = statement.executeQuery()
+                result.next()
+                (result.getLong(1), result.getLong(2))
+            }
+            val rows = load(june).size.toLong
+            assert(check() == (rows, 0L))
+            reader.commit()
+            val withoutKeys = FactTrip.from(accepted(june, juneRows), Set.empty)
+            intercept[IllegalArgumentException](warehouse.replaceMonth(june, withoutKeys, rows))
+            val (count, missing) = check()
+            reader.commit()
+            info(s"after a load without date keys: $count rows, $missing without their date key")
+            assert(count == rows && missing == rows - 1)
+            load(june)
+            assert(check() == (rows, 0L))
+            execute(disposable, s"DELETE FROM dw.fact_trip WHERE source_month = '$june'")
+            assert(check() == (rows, 0L))
+            reader.commit()
+            assert(check() == (0L, 0L))
+            reader.commit()
+        }
+        load(june)
     }
 
     test("a stopped server, a wrong password, or a missing schema fails the calendar read") {

@@ -361,10 +361,11 @@ prove that identical rows are duplicates.
 
 M4.3 replaces a month with `DELETE FROM dw.fact_trip WHERE source_month = ?`, then appends the
 accepted rows of that month and checks that their count equals `rows.accepted` of its validation
-summary. This runs before the summary is written, so a month is complete in `fact_trip` only when
-its summary exists and the counts agree. The
-[warehouse load](../exo2_data_ingestion/README.md#branch-2-warehouse-load) describes the steps,
-their failure cases, and their limits.
+summary. This runs before the summary is written. A reader queries a month only when its summary
+is the same before and after the queries, and when, in one snapshot, `fact_trip` counts
+`rows.accepted` rows of the month, none without the key of a date that `dim_date` holds. The
+[warehouse load](../exo2_data_ingestion/README.md#branch-2-warehouse-load) gives this rule and
+describes the steps, their failure cases, and their limits.
 
 ## Logical Schema
 

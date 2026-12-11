@@ -184,7 +184,7 @@ row. A test run on a disposable database passed **123 checks**, and the local `n
 database holds the schema with an empty fact table.
 
 **M4.3 is complete.** With `--load-warehouse`, the
-[validation command](../exo2_data_ingestion/README.md#branch-2-warehouse-load), accepted on
+[validation command](../exo2_data_ingestion/README.md#branch-2-warehouse-load), verified on
 **10 December 2026**, maps the accepted rows of each month to `dw.fact_trip` in memory, in the
 same Spark job as the quarantine and the cleaned Parquet. It replaces the rows of the
 `source_month` and checks their count against the validation summary before the markers are

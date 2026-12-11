@@ -36,7 +36,7 @@ With the flag, the same run also publishes the accepted rows:
 With `--load-warehouse`, the same run also loads the accepted rows into the warehouse,
 with or without `--publish-cleaned`:
 
-[![M4.3 workflow. validate --load-warehouse first reads dw.dim_date once per run, and an unreadable or empty calendar blocks every month. Each month is validated once, and every branch shares the result. Every run stages the rejected rows, withdraws summary.json, replaces the quarantine partition, and writes summary.json last. Only with --publish-cleaned, the run also stages the accepted rows, withdraws publication.json after summary.json, replaces the cleaned partition, and writes publication.json before summary.json. Only with --load-warehouse, after the partitions are read back and before both markers, FactTrip maps the accepted rows to the 32 columns of dw.fact_trip, the driver deletes the rows of the source month, the executors append the new rows through Spark JDBC, and the driver checks the row count and the calendar keys. A failed or interrupted load leaves the month without publication.json and summary.json, with rows absent or partial, until a replay with the same flags. A dashboard queries a month only when summary.json exists and dw.fact_trip holds rows.accepted rows of that month.](../docs/diagrams/m4-3-warehouse-ingestion.svg)](../docs/diagrams/m4-3-warehouse-ingestion.svg)
+[![M4.3 workflow. validate --load-warehouse first reads dw.dim_date once per run, and an unreadable or empty calendar blocks every month. Each month is validated once, and every branch shares the result. Every run stages the rejected rows, withdraws summary.json, replaces the quarantine partition, and writes summary.json last. Only with --publish-cleaned, the run also stages the accepted rows, withdraws publication.json after summary.json, replaces the cleaned partition, and writes publication.json before summary.json. Only with --load-warehouse, after the partitions are read back and before both markers, FactTrip maps the accepted rows to the 32 columns of dw.fact_trip, the driver deletes the rows of the source month, the executors append the new rows through Spark JDBC, and the driver checks the row count and the calendar keys. A failed or interrupted load leaves the month without publication.json and summary.json, with rows absent or partial, until a replay with the same flags. A dashboard queries a month only when summary.json is the same before and after the read, and when one snapshot of dw.fact_trip shows rows.accepted rows of that month, none missing its date key.](../docs/diagrams/m4-3-warehouse-ingestion.svg)](../docs/diagrams/m4-3-warehouse-ingestion.svg)
 
 [Editable Excalidraw source](../docs/diagrams/m4-3-warehouse-ingestion.excalidraw).
 
@@ -211,10 +211,14 @@ completed:
 With `--load-warehouse`, the load of step 7 deletes the rows of the month in
 `dw.fact_trip` before it appends the new ones. A run that stops during the load or its
 check leaves the month without summary, and without receipt when it also had
-`--publish-cleaned`. Its warehouse rows are absent or partial, and the rows of other
-months are not touched. A run with `--load-warehouse` restores the month. A run without
-it restores the summary only, and the [warehouse rule](#branch-2-warehouse-load) still
-refuses the month, because its row count differs from the summary.
+`--publish-cleaned`. Its warehouse rows can be absent, partial, or duplicated, or lack
+date keys, and the rows of other months are not touched. A run without
+`--load-warehouse` restores the summary only and leaves these rows as they are. The
+[warehouse rule](#branch-2-warehouse-load) then refuses the month while its rows are
+absent, partial, or duplicated, or while a row lacks the key of a date that
+`dw.dim_date` holds. It accepts the month when its rows are complete with their keys,
+as after a run that stopped once its check had passed. A replay with `--load-warehouse`
+restores the month in every case.
 
 - After step 3, the quarantine partition can be empty or partial. Its readers must
     check that the summary exists.
@@ -522,17 +526,48 @@ The receipt and the summary are written only after these four steps. Any failure
 such as a missing dimension member that violates a foreign key, ends the month
 `FAILED`. Its line gives the cause, and never the password.
 
-A program that queries the warehouse, such as the M5.2 dashboard, uses a month only
-when its `summary.json` exists and `dw.fact_trip` holds `rows.accepted` rows of it:
+A program that queries the warehouse, such as the M5.2 dashboard, reads a month only
+when these three checks pass. They depend on the state of the warehouse, never on the
+history of the runs:
+
+1. Its `summary.json` exists. The reader keeps it.
+2. In a read-only `REPEATABLE READ` transaction, the query below runs first and returns
+    `rows.accepted` of the summary and 0. The queries of the month then run in the same
+    transaction. PostgreSQL takes the snapshot at the first query, not at `BEGIN`, so
+    the check and the queries read the same rows.
+3. After the transaction, the reader reads the summary again and requires the same
+    content, `completedAt` included. Otherwise, it discards the result.
 
 ```sql
-SELECT count(*) FROM dw.fact_trip WHERE source_month = '2026-06';
+BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;
+SELECT count(trip_id) AS trips,
+    count(*) FILTER (
+        WHERE pickup_date_key IS NULL
+            AND tpep_pickup_datetime::date IN (SELECT full_date FROM dw.dim_date)
+    ) AS trips_without_date_key
+FROM dw.fact_trip
+WHERE source_month = '2026-06';
+-- queries of the month, in the same transaction
+COMMIT;
 ```
 
-A smaller or larger count means that a load failed or is running, and that the month
-needs a replay with `--load-warehouse`. The month keeps the `source_month` of its file,
-even for the 77 pickups outside it, as the
-[dimensional model](../docs/dimensional-model.md#month-replacement) explains.
+The query uses the predicate of the check that ends the load. A single statement that
+computes both the check and the result of the month can replace the transaction. As for
+a [cleaned month](#reading-a-cleaned-month), a run of the month that withdraws or
+rewrites the summary between the two readings makes them differ.
+
+- A count other than `rows.accepted` means that the rows of the month are absent,
+    partial, being loaded, or duplicated.
+- A nonzero `trips_without_date_key` means that some date keys are stale, because
+    `dw.dim_date` was extended during or after the load.
+- In both cases, the month needs a replay with `--load-warehouse`. After an extension of
+    `dw.dim_date`, a month already loaded fails the check as soon as one of its pickups
+    falls on a new day, until its replay. The
+    [calendar extension](../exo3_sql_olap/README.md#rerun-and-calendar-extension)
+    therefore replays every month already loaded.
+
+The month keeps the `source_month` of its file, even for the 77 pickups outside it, as
+the [dimensional model](../docs/dimensional-model.md#month-replacement) explains.
 
 The limits of the load are tagged `LIMIT:` in the source:
 
@@ -627,8 +662,19 @@ maintenance database, it creates a disposable database named `m43_test_<UTC time
 runs `creation.sql` and `insertion.sql` there unchanged, and drops it at the end, also
 after a failure. It never opens `nyc_taxi`. It loads and replays months, checks that
 wall-clock values survive the JVM and session time zones of New York and Paris, and
-that a foreign key violation fails the load. It also checks that the dimensions and
-the table list end as `insertion.sql` left them.
+that a foreign key violation fails the load. It runs the check of the
+[warehouse rule](#branch-2-warehouse-load) in a read-only `REPEATABLE READ` transaction.
+The check refuses a month whose row count is right but whose rows lack their date keys,
+and it still counts the rows of a month that another connection deletes during the
+transaction. It also checks that the dimensions and the table list end as
+`insertion.sql` left them.
+
+On **11 December 2026**, after the [warehouse rule](#branch-2-warehouse-load) changed, all
+**180 ordinary tests** and the **8 warehouse integration tests** passed again in a fresh
+sbt process, on the platform of 10 December. The check of the rule, run read-only on
+`nyc_taxi`, returned the row counts of the 10 December load and no missing date key for
+each month, as the [warehouse evidence](../docs/data-sources.md#verified-warehouse-load--m43)
+records.
 
 On **10 December 2026**, all **180 ordinary tests** passed in a fresh sbt process,
 with the **7 warehouse integration tests**, the **6 RustFS integration tests**, and the

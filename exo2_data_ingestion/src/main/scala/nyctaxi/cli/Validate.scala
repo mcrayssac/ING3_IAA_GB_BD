@@ -42,8 +42,9 @@ object Validate {
     |A month without a summary has no valid result. Run the command again for that month.
     |A cleaned month is usable only when its summary and its publication receipt exist and agree,
     |and when the receipt lists exactly the files stored in the cleaned partition.
-    |A month is complete in the warehouse only when its summary exists and fact_trip holds as many rows
-    |of its source_month as the summary accepted.
+    |A warehouse month is usable only when its summary is the same before and after the queries,
+    |and when, in the same REPEATABLE READ snapshot as the queries, fact_trip holds as many rows of its
+    |source_month as the summary accepted, and none without the key of a date that dim_date holds.
     |The first Ctrl-C stops the run, reports every requested month, and exits with status 130.
     |""".stripMargin
 

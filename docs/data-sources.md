@@ -543,6 +543,12 @@ load on a disposable database the same day. Spark's default binding of timestamp
 2026-03-08 02:30, a skipped hour in New York, as 03:30 under a New York JVM time zone, and
 2026-03-29 02:30 as 03:30 under a Paris one. Through the load, both values stayed exact.
 
+On **2026-12-11**, the check of the
+[warehouse rule](../exo2_data_ingestion/README.md#branch-2-warehouse-load), run on
+`nyc_taxi` in a read-only `REPEATABLE READ` transaction ended by `ROLLBACK`, returned
+4,090,836, 3,837,248, and 3,530,109 rows for May, June, and July, the counts of the table
+above, and for each month 0 rows without the key of a date that `dw.dim_date` holds.
+
 ### Warehouse Load Limits
 
 - A failed load was tested only through a foreign key violation on the disposable database
