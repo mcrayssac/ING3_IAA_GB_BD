@@ -1,6 +1,6 @@
 # Project Roadmap
 
-[![Detailed project Gantt showing 26 tasks across M1–M8 and illustrative dependency steps 00–10. As of 8 December 2026, M4.3, M5.1, and M6.1 are ready to start, and milestones M1 and M2 with tasks M1.1 to M1.3 and M2.1 to M2.4 are complete, as are tasks M3.1 to M3.3, M4.1, and M4.2. Optional extensions and three transversal activities remain on the roadmap.](diagrams/roadmap-gantt.svg)](diagrams/roadmap-gantt.svg)
+[![Detailed project Gantt showing 26 tasks across M1–M8 and illustrative dependency steps 00–10. As of 10 December 2026, M4.3, M5.1, and M6.2 are ready to start, and milestones M1 and M2 with tasks M1.1 to M1.3 and M2.1 to M2.4 are complete, as are tasks M3.1 to M3.3, M4.1, M4.2, and M6.1. Optional extensions and three transversal activities remain on the roadmap.](diagrams/roadmap-gantt.svg)](diagrams/roadmap-gantt.svg)
 
 [Editable Excalidraw source](diagrams/roadmap-gantt.excalidraw).
 
@@ -14,13 +14,14 @@ Build a reproducible pipeline using yellow taxi records for **May, June, and Jul
 
 The tasks below provide a basis for allocation between both collaborators. Each task has a stable ID, an expected output, and explicit prerequisites. A prerequisite's accepted output must be available before the dependent task can be completed. Planned dates, effort estimates, and owners remain unset.
 
-As of **8 December 2026**, **M1, M2, and tasks M3.1 to M3.3, M4.1, and M4.2 are complete**. M2 covers
+As of **10 December 2026**, **M1, M2, and tasks M3.1 to M3.3, M4.1, M4.2, and M6.1 are complete**. M2 covers
 source identification, local retrieval, RustFS publication, and direct retrieval.
 M3.1 defines the cleaned data contract, and M3.2 applies it to the raw files in Spark.
 M3.3 publishes the accepted rows as cleaned Parquet.
 M4.1 defines the business questions and the dimensional model of the warehouse, and M4.2
 creates its tables and reference data in PostgreSQL.
-**M4.3, M5.1, and M6.1 are ready to start** because their prerequisites are complete.
+M6.1 defines the target, the inputs, and the evaluation protocol of the fare estimate.
+**M4.3, M5.1, and M6.2 are ready to start** because their prerequisites are complete.
 Ready does not mean implementation has begun. Completion and readiness labels in the
 Gantt record this status without changing its dependency steps. Other tasks remain
 uncompleted.
@@ -204,7 +205,17 @@ indicators for the business questions of M4.1.
 | M6.2 | Train a baseline, compare models, and record evaluation results | M6.1, M3.3 |
 | M6.3 | Deliver inference scripts and saved model artifacts | M6.2 |
 
-**M6.1 is ready to start**. Training and inference use Python scripts. The prediction target is the price paid, with features available at inference time.
+**M6.1 is complete.** The [prediction specification](prediction-specification.md), accepted on
+**10 December 2026**, estimates the recorded `total_amount` at pickup from the local pickup
+date and time, the pickup zone, the announced destination zone, and an optional passenger count. It
+fixes the trips that enter the May training, June validation, and July test datasets, the
+constant baselines, and RMSE as the only selection metric. It also orders the June decisions on
+the passenger count, the trips with one end outside NYC, and the selection of one model.
+
+**M6.2 is ready to start**. It reads the cleaned Parquet of M3.3 after the
+[four reader checks](../exo2_data_ingestion/README.md#reading-a-cleaned-month), then trains,
+compares, and scores the models as the specification requires. Training and inference use
+Python scripts.
 
 ### M7. Optional Extensions
 

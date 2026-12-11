@@ -254,8 +254,9 @@ they are duplicates, so a replay never deduplicates on field values.
     apart from the geographic zones.
 - Activity by month uses the pickup timestamp, not `source_month`.
 
-M6.1 chooses the prediction target, the features available at inference time, and any filter
-that applies only to training.
+The [prediction specification](prediction-specification.md) of M6.1 defines the prediction
+target, the inputs known at pickup, and the exclusions that apply only to its training,
+validation, and test datasets.
 
 ## Worked Examples
 

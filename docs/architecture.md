@@ -50,7 +50,7 @@ exo2 branch 2 -> exo4 dashboard
 | `exo3_sql_olap` | Define the dimensional model, its tables, constraints, reference data, and analytical queries | Loading trip data | PostgreSQL SQL | M4.1, M4.2, M4.4 |
 | PostgreSQL | Data warehouse serving analytical queries | Storing raw files | PostgreSQL | M1.3, M4.2 |
 | `exo4_dashboard` | Explore cleaned data and visualize warehouse indicators | Writing to the warehouse | Tool selected in M5.2, Marimo for notebooks | M5.1–M5.3 |
-| `exo5_ml_prediction_service` | Train and evaluate the fare prediction model, save it, and run inference | Reading the warehouse | Python scripts with UV | M6.1–M6.3 |
+| `exo5_ml_prediction_service` | Train and evaluate the fare prediction model as the [prediction specification](prediction-specification.md) defines, save it, and run inference | Reading the warehouse | Python scripts with UV | M6.1–M6.3 |
 
 ## Interfaces
 
@@ -180,6 +180,7 @@ M2.4 and the full reproduction in M8.1. Each owner task implements them, and M8.
 | D11 | The warehouse is a snowflake: one trip fact table, a zone dimension normalized into borough and service zone, a calendar, and four dictionary code dimensions. The [dimensional model](dimensional-model.md) of M4.1 defines it, and M4.2 creates it. | The assignment asks for snowflake tables, the zone lookup holds the only hierarchy of the reference data, and every business question counts or sums trips. |
 | D12 | `exo2` writes cleaned Parquet only when `validate` runs with `--publish-cleaned` | A run without the flag keeps the M3.2 behavior, and it can restore a missing summary without touching cleaned files that a receipt certifies. |
 | D13 | A publication receipt, separate from the validation summary, certifies each cleaned partition | Runs without the flag also write the summary, so only a receipt written after the cleaned files are verified can list them. |
+| D14 | The prediction service estimates the recorded `total_amount` at pickup, from the local pickup date and time, the pickup zone, the announced destination zone, and an optional passenger count. The [prediction specification](prediction-specification.md) of M6.1 defines it, and M6.2 and M6.3 implement it. | The assignment targets the price paid, and an estimate requested at pickup can use only what is known before the trip starts. |
 
 ## Open Points
 
@@ -189,5 +190,4 @@ These points belong to later tasks and are not resolved here.
 - **M4.3** defines how a month is reloaded in the warehouse without duplicates.
 - **M5.1** chooses where the Marimo notebooks are stored.
 - **M5.2** selects the dashboard tool.
-- **M6.1** chooses the fare column used as the prediction target and the input features.
 - **M6.3** defines the artifact format. **M6.2** and **M6.3** implement the input tests required for training and inference.
