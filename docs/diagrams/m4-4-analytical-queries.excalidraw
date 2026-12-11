@@ -1,0 +1,1103 @@
+{
+  "type": "excalidraw",
+  "version": 2,
+  "source": "https://excalidraw.com",
+  "elements": [
+    {
+      "type": "text",
+      "id": "title",
+      "x": 668.92,
+      "y": 0,
+      "width": 412.16,
+      "height": 40,
+      "text": "M4.4 analytical queries",
+      "originalText": "M4.4 analytical queries",
+      "fontSize": 32,
+      "fontFamily": 5,
+      "strokeColor": "#1e1e1e",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [],
+      "textAlign": "center"
+    },
+    {
+      "type": "text",
+      "id": "subtitle",
+      "x": 494.2,
+      "y": 48,
+      "width": 761.6,
+      "height": 20,
+      "text": "Twelve read-only queries of schema dw, the interface I8 that the M5.3 dashboard reads",
+      "originalText": "Twelve read-only queries of schema dw, the interface I8 that the M5.3 dashboard reads",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#495057",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [],
+      "textAlign": "center"
+    },
+    {
+      "type": "rectangle",
+      "id": "model",
+      "x": 490,
+      "y": 110,
+      "width": 790,
+      "height": 111,
+      "roundness": {
+        "type": 3
+      },
+      "backgroundColor": "#c3fae8",
+      "fillStyle": "solid",
+      "strokeColor": "#087f5b",
+      "strokeStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 1,
+      "groupIds": [
+        "g-model"
+      ],
+      "boundElements": [
+        {
+          "id": "model--queries",
+          "type": "arrow"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "id": "model-title",
+      "x": 745,
+      "y": 126,
+      "width": 280,
+      "height": 25,
+      "text": "docs/dimensional-model.md",
+      "originalText": "docs/dimensional-model.md",
+      "fontSize": 20,
+      "fontFamily": 5,
+      "strokeColor": "#1e1e1e",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [
+        "g-model"
+      ],
+      "textAlign": "center"
+    },
+    {
+      "type": "text",
+      "id": "model-body",
+      "x": 508,
+      "y": 161,
+      "width": 555.52,
+      "height": 40,
+      "text": "Business questions BQ1 to BQ12, join policy, and the rules for\ngroupings, forced empty groups, coverage, and shares",
+      "originalText": "Business questions BQ1 to BQ12, join policy, and the rules for\ngroupings, forced empty groups, coverage, and shares",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#1e1e1e",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [
+        "g-model"
+      ],
+      "textAlign": "left"
+    },
+    {
+      "type": "rectangle",
+      "id": "summaries",
+      "x": 1350,
+      "y": 110,
+      "width": 380,
+      "height": 111,
+      "roundness": {
+        "type": 3
+      },
+      "backgroundColor": "#c3fae8",
+      "fillStyle": "solid",
+      "strokeColor": "#087f5b",
+      "strokeStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 1,
+      "groupIds": [
+        "g-summaries"
+      ],
+      "boundElements": [
+        {
+          "id": "summaries--consumer",
+          "type": "arrow"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "id": "summaries-title",
+      "x": 1428,
+      "y": 126,
+      "width": 224,
+      "height": 25,
+      "text": "Validation summaries",
+      "originalText": "Validation summaries",
+      "fontSize": 20,
+      "fontFamily": 5,
+      "strokeColor": "#1e1e1e",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [
+        "g-summaries"
+      ],
+      "textAlign": "center"
+    },
+    {
+      "type": "text",
+      "id": "summaries-body",
+      "x": 1368,
+      "y": 161,
+      "width": 268.8,
+      "height": 40,
+      "text": "summary.json of each month:\nrows.accepted, flags, coverage",
+      "originalText": "summary.json of each month:\nrows.accepted, flags, coverage",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#1e1e1e",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [
+        "g-summaries"
+      ],
+      "textAlign": "left"
+    },
+    {
+      "type": "rectangle",
+      "id": "warehouse",
+      "x": 20,
+      "y": 330,
+      "width": 400,
+      "height": 171,
+      "roundness": {
+        "type": 3
+      },
+      "backgroundColor": "#ffd8a8",
+      "fillStyle": "solid",
+      "strokeColor": "#9c4600",
+      "strokeStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 1,
+      "groupIds": [
+        "g-warehouse"
+      ],
+      "boundElements": [
+        {
+          "id": "warehouse--queries",
+          "type": "arrow"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "id": "warehouse-title",
+      "x": 102.4,
+      "y": 346,
+      "width": 235.2,
+      "height": 25,
+      "text": "Schema dw of nyc_taxi",
+      "originalText": "Schema dw of nyc_taxi",
+      "fontSize": 20,
+      "fontFamily": 5,
+      "strokeColor": "#1e1e1e",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [
+        "g-warehouse"
+      ],
+      "textAlign": "center"
+    },
+    {
+      "type": "text",
+      "id": "warehouse-body",
+      "x": 38,
+      "y": 381,
+      "width": 286.72,
+      "height": 80,
+      "text": "Loaded by M4.3: 11,458,193 trips\nfact_trip and 8 dimensions\nOne index, on source_month\nRead only in M4.4",
+      "originalText": "Loaded by M4.3: 11,458,193 trips\nfact_trip and 8 dimensions\nOne index, on source_month\nRead only in M4.4",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#1e1e1e",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [
+        "g-warehouse"
+      ],
+      "textAlign": "left"
+    },
+    {
+      "type": "rectangle",
+      "id": "queries",
+      "x": 490,
+      "y": 330,
+      "width": 790,
+      "height": 171,
+      "roundness": {
+        "type": 3
+      },
+      "backgroundColor": "#a5d8ff",
+      "fillStyle": "solid",
+      "strokeColor": "#1864ab",
+      "strokeStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 1,
+      "groupIds": [
+        "g-queries"
+      ],
+      "boundElements": [
+        {
+          "id": "model--queries",
+          "type": "arrow"
+        },
+        {
+          "id": "warehouse--queries",
+          "type": "arrow"
+        },
+        {
+          "id": "queries--consumer",
+          "type": "arrow"
+        },
+        {
+          "id": "fixture--queries",
+          "type": "arrow"
+        },
+        {
+          "id": "check--queries",
+          "type": "arrow"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "id": "queries-title",
+      "x": 773,
+      "y": 346,
+      "width": 224,
+      "height": 25,
+      "text": "queries/bq01 to bq12",
+      "originalText": "queries/bq01 to bq12",
+      "fontSize": 20,
+      "fontFamily": 5,
+      "strokeColor": "#1e1e1e",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [
+        "g-queries"
+      ],
+      "textAlign": "center"
+    },
+    {
+      "type": "text",
+      "id": "queries-body",
+      "x": 508,
+      "y": 381,
+      "width": 564.48,
+      "height": 100,
+      "text": "One SELECT or WITH statement per question, plain PostgreSQL SQL\nTables of dw only, fact_trip named f, months from dim_date\nColumn grouping first, labels (missing) and (unrecognized)\nCounts, sums, <field>_coverage, <field>_incomplete, no rounding\nTotal ORDER BY on keys, text compared with COLLATE \"C\"",
+      "originalText": "One SELECT or WITH statement per question, plain PostgreSQL SQL\nTables of dw only, fact_trip named f, months from dim_date\nColumn grouping first, labels (missing) and (unrecognized)\nCounts, sums, <field>_coverage, <field>_incomplete, no rounding\nTotal ORDER BY on keys, text compared with COLLATE \"C\"",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#1e1e1e",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [
+        "g-queries"
+      ],
+      "textAlign": "left"
+    },
+    {
+      "type": "rectangle",
+      "id": "consumer",
+      "x": 1350,
+      "y": 330,
+      "width": 380,
+      "height": 171,
+      "roundness": {
+        "type": 3
+      },
+      "backgroundColor": "#e9ecef",
+      "fillStyle": "solid",
+      "strokeColor": "#495057",
+      "strokeStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 1,
+      "groupIds": [
+        "g-consumer"
+      ],
+      "boundElements": [
+        {
+          "id": "summaries--consumer",
+          "type": "arrow"
+        },
+        {
+          "id": "queries--consumer",
+          "type": "arrow"
+        },
+        {
+          "id": "check--consumer",
+          "type": "arrow"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "id": "consumer-title",
+      "x": 1444.8,
+      "y": 346,
+      "width": 190.4,
+      "height": 25,
+      "text": "I8 consumer, M5.3",
+      "originalText": "I8 consumer, M5.3",
+      "fontSize": 20,
+      "fontFamily": 5,
+      "strokeColor": "#1e1e1e",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [
+        "g-consumer"
+      ],
+      "textAlign": "center"
+    },
+    {
+      "type": "text",
+      "id": "consumer-body",
+      "x": 1368,
+      "y": 381,
+      "width": 277.76,
+      "height": 80,
+      "text": "REPEATABLE READ, READ ONLY:\nI7 check of each month first,\nthen the query files\nSummaries read again, unchanged",
+      "originalText": "REPEATABLE READ, READ ONLY:\nI7 check of each month first,\nthen the query files\nSummaries read again, unchanged",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#1e1e1e",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [
+        "g-consumer"
+      ],
+      "textAlign": "left"
+    },
+    {
+      "type": "rectangle",
+      "id": "fixture",
+      "x": 20,
+      "y": 610,
+      "width": 820,
+      "height": 131,
+      "roundness": {
+        "type": 3
+      },
+      "backgroundColor": "#b2f2bb",
+      "fillStyle": "solid",
+      "strokeColor": "#2b8a3e",
+      "strokeStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 1,
+      "groupIds": [
+        "g-fixture"
+      ],
+      "boundElements": [
+        {
+          "id": "fixture--queries",
+          "type": "arrow"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "id": "fixture-title",
+      "x": 228.4,
+      "y": 626,
+      "width": 403.2,
+      "height": 25,
+      "text": "tests/run_tests.sh, queries_test.sql",
+      "originalText": "tests/run_tests.sh, queries_test.sql",
+      "fontSize": 20,
+      "fontFamily": 5,
+      "strokeColor": "#1e1e1e",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [
+        "g-fixture"
+      ],
+      "textAlign": "center"
+    },
+    {
+      "type": "text",
+      "id": "fixture-body",
+      "x": 38,
+      "y": 661,
+      "width": 564.48,
+      "height": 60,
+      "text": "13 trips on a disposable database, results computed by hand\nEach file read-only through a cursor, one statement, dw only\nSame rows under other settings, forced groups on an empty table",
+      "originalText": "13 trips on a disposable database, results computed by hand\nEach file read-only through a cursor, one statement, dw only\nSame rows under other settings, forced groups on an empty table",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#1e1e1e",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [
+        "g-fixture"
+      ],
+      "textAlign": "left"
+    },
+    {
+      "type": "rectangle",
+      "id": "check",
+      "x": 910,
+      "y": 610,
+      "width": 820,
+      "height": 131,
+      "roundness": {
+        "type": 3
+      },
+      "backgroundColor": "#b2f2bb",
+      "fillStyle": "solid",
+      "strokeColor": "#2b8a3e",
+      "strokeStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 1,
+      "groupIds": [
+        "g-check"
+      ],
+      "boundElements": [
+        {
+          "id": "check--queries",
+          "type": "arrow"
+        },
+        {
+          "id": "check--consumer",
+          "type": "arrow"
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "id": "check-title",
+      "x": 1129.6,
+      "y": 626,
+      "width": 380.8,
+      "height": 25,
+      "text": "tests/check_results.sh on nyc_taxi",
+      "originalText": "tests/check_results.sh on nyc_taxi",
+      "fontSize": 20,
+      "fontFamily": 5,
+      "strokeColor": "#1e1e1e",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [
+        "g-check"
+      ],
+      "textAlign": "center"
+    },
+    {
+      "type": "text",
+      "id": "check-body",
+      "x": 928,
+      "y": 661,
+      "width": 546.56,
+      "height": 60,
+      "text": "One REPEATABLE READ, READ ONLY transaction, ended by ROLLBACK\nI7 check of the 3 months, then the 12 files and their checks\nSummaries read before and after, byte for byte the same",
+      "originalText": "One REPEATABLE READ, READ ONLY transaction, ended by ROLLBACK\nI7 check of the 3 months, then the 12 files and their checks\nSummaries read before and after, byte for byte the same",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#1e1e1e",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [
+        "g-check"
+      ],
+      "textAlign": "left"
+    },
+    {
+      "type": "arrow",
+      "id": "model--queries",
+      "x": 885,
+      "y": 225,
+      "width": 0,
+      "height": 101,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          101
+        ]
+      ],
+      "strokeColor": "#495057",
+      "strokeStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 1,
+      "roundness": null,
+      "endArrowhead": "arrow",
+      "startBinding": {
+        "elementId": "model",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "queries",
+        "focus": 0,
+        "gap": 4
+      },
+      "boundElements": []
+    },
+    {
+      "type": "text",
+      "id": "model--queries-label",
+      "x": 897,
+      "y": 265.5,
+      "width": 170.24,
+      "height": 20,
+      "text": "questions and rules",
+      "originalText": "questions and rules",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#495057",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [],
+      "textAlign": "left"
+    },
+    {
+      "type": "arrow",
+      "id": "summaries--consumer",
+      "x": 1540,
+      "y": 225,
+      "width": 0,
+      "height": 101,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          101
+        ]
+      ],
+      "strokeColor": "#495057",
+      "strokeStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 1,
+      "roundness": null,
+      "endArrowhead": "arrow",
+      "startBinding": {
+        "elementId": "summaries",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "consumer",
+        "focus": 0,
+        "gap": 4
+      },
+      "boundElements": []
+    },
+    {
+      "type": "text",
+      "id": "summaries--consumer-label",
+      "x": 1304,
+      "y": 265.5,
+      "width": 224,
+      "height": 20,
+      "text": "rows.accepted, read twice",
+      "originalText": "rows.accepted, read twice",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#495057",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [],
+      "textAlign": "left"
+    },
+    {
+      "type": "arrow",
+      "id": "warehouse--queries",
+      "x": 424,
+      "y": 390,
+      "width": 62,
+      "height": 0,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          62,
+          0
+        ]
+      ],
+      "strokeColor": "#495057",
+      "strokeStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 1,
+      "roundness": null,
+      "endArrowhead": "arrow",
+      "startBinding": {
+        "elementId": "warehouse",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "queries",
+        "focus": 0,
+        "gap": 4
+      },
+      "boundElements": []
+    },
+    {
+      "type": "text",
+      "id": "warehouse--queries-label",
+      "x": 432.6,
+      "y": 364,
+      "width": 44.8,
+      "height": 20,
+      "text": "reads",
+      "originalText": "reads",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#495057",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [],
+      "textAlign": "center"
+    },
+    {
+      "type": "arrow",
+      "id": "queries--consumer",
+      "x": 1284,
+      "y": 390,
+      "width": 62,
+      "height": 0,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          62,
+          0
+        ]
+      ],
+      "strokeColor": "#495057",
+      "strokeStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 1,
+      "roundness": null,
+      "endArrowhead": "arrow",
+      "startBinding": {
+        "elementId": "queries",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "consumer",
+        "focus": 0,
+        "gap": 4
+      },
+      "boundElements": []
+    },
+    {
+      "type": "text",
+      "id": "queries--consumer-label",
+      "x": 1297.08,
+      "y": 364,
+      "width": 35.84,
+      "height": 20,
+      "text": "rows",
+      "originalText": "rows",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#495057",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [],
+      "textAlign": "center"
+    },
+    {
+      "type": "arrow",
+      "id": "fixture--queries",
+      "x": 640,
+      "y": 606,
+      "width": 0,
+      "height": 101,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -101
+        ]
+      ],
+      "strokeColor": "#495057",
+      "strokeStyle": "dashed",
+      "strokeWidth": 1.5,
+      "roughness": 1,
+      "roundness": null,
+      "endArrowhead": "arrow",
+      "startBinding": {
+        "elementId": "fixture",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "queries",
+        "focus": 0,
+        "gap": 4
+      },
+      "boundElements": []
+    },
+    {
+      "type": "text",
+      "id": "fixture--queries-label",
+      "x": 652,
+      "y": 545.5,
+      "width": 125.44,
+      "height": 20,
+      "text": "runs each file",
+      "originalText": "runs each file",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#495057",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [],
+      "textAlign": "left"
+    },
+    {
+      "type": "arrow",
+      "id": "check--queries",
+      "x": 1100,
+      "y": 606,
+      "width": 0,
+      "height": 101,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -101
+        ]
+      ],
+      "strokeColor": "#495057",
+      "strokeStyle": "dashed",
+      "strokeWidth": 1.5,
+      "roughness": 1,
+      "roundness": null,
+      "endArrowhead": "arrow",
+      "startBinding": {
+        "elementId": "check",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "queries",
+        "focus": 0,
+        "gap": 4
+      },
+      "boundElements": []
+    },
+    {
+      "type": "text",
+      "id": "check--queries-label",
+      "x": 1112,
+      "y": 545.5,
+      "width": 125.44,
+      "height": 20,
+      "text": "runs each file",
+      "originalText": "runs each file",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#495057",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [],
+      "textAlign": "left"
+    },
+    {
+      "type": "arrow",
+      "id": "check--consumer",
+      "x": 1540,
+      "y": 606,
+      "width": 0,
+      "height": 101,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -101
+        ]
+      ],
+      "strokeColor": "#495057",
+      "strokeStyle": "dashed",
+      "strokeWidth": 1.5,
+      "roughness": 1,
+      "roundness": null,
+      "endArrowhead": "arrow",
+      "startBinding": {
+        "elementId": "check",
+        "focus": 0,
+        "gap": 4
+      },
+      "endBinding": {
+        "elementId": "consumer",
+        "focus": 0,
+        "gap": 4
+      },
+      "boundElements": []
+    },
+    {
+      "type": "text",
+      "id": "check--consumer-label",
+      "x": 1552,
+      "y": 545.5,
+      "width": 125.44,
+      "height": 20,
+      "text": "same read rule",
+      "originalText": "same read rule",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#495057",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [],
+      "textAlign": "left"
+    },
+    {
+      "type": "line",
+      "id": "legend-rule",
+      "x": 0,
+      "y": 781,
+      "width": 1750,
+      "height": 0,
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          1750,
+          0
+        ]
+      ],
+      "strokeColor": "#adb5bd",
+      "strokeWidth": 1,
+      "roughness": 1
+    },
+    {
+      "type": "rectangle",
+      "id": "legend-input-swatch",
+      "x": 20,
+      "y": 805,
+      "width": 28,
+      "height": 20,
+      "roundness": {
+        "type": 3
+      },
+      "backgroundColor": "#c3fae8",
+      "fillStyle": "solid",
+      "strokeColor": "#087f5b",
+      "strokeStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 1,
+      "groupIds": [],
+      "boundElements": []
+    },
+    {
+      "type": "text",
+      "id": "legend-input-text",
+      "x": 62,
+      "y": 805,
+      "width": 465.92,
+      "height": 20,
+      "text": "Input fixed by M4.1 or written by the validation run",
+      "originalText": "Input fixed by M4.1 or written by the validation run",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#1e1e1e",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [],
+      "textAlign": "left"
+    },
+    {
+      "type": "rectangle",
+      "id": "legend-script-swatch",
+      "x": 620,
+      "y": 805,
+      "width": 28,
+      "height": 20,
+      "roundness": {
+        "type": 3
+      },
+      "backgroundColor": "#a5d8ff",
+      "fillStyle": "solid",
+      "strokeColor": "#1864ab",
+      "strokeStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 1,
+      "groupIds": [],
+      "boundElements": []
+    },
+    {
+      "type": "text",
+      "id": "legend-script-text",
+      "x": 662,
+      "y": 805,
+      "width": 170.24,
+      "height": 20,
+      "text": "Query files of M4.4",
+      "originalText": "Query files of M4.4",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#1e1e1e",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [],
+      "textAlign": "left"
+    },
+    {
+      "type": "rectangle",
+      "id": "legend-service-swatch",
+      "x": 1100,
+      "y": 805,
+      "width": 28,
+      "height": 20,
+      "roundness": {
+        "type": 3
+      },
+      "backgroundColor": "#e9ecef",
+      "fillStyle": "solid",
+      "strokeColor": "#495057",
+      "strokeStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 1,
+      "groupIds": [],
+      "boundElements": []
+    },
+    {
+      "type": "text",
+      "id": "legend-service-text",
+      "x": 1142,
+      "y": 805,
+      "width": 286.72,
+      "height": 20,
+      "text": "Consumer of interfaces I7 and I8",
+      "originalText": "Consumer of interfaces I7 and I8",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#1e1e1e",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [],
+      "textAlign": "left"
+    },
+    {
+      "type": "rectangle",
+      "id": "legend-result-swatch",
+      "x": 20,
+      "y": 841,
+      "width": 28,
+      "height": 20,
+      "roundness": {
+        "type": 3
+      },
+      "backgroundColor": "#ffd8a8",
+      "fillStyle": "solid",
+      "strokeColor": "#9c4600",
+      "strokeStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 1,
+      "groupIds": [],
+      "boundElements": []
+    },
+    {
+      "type": "text",
+      "id": "legend-result-text",
+      "x": 62,
+      "y": 841,
+      "width": 215.04,
+      "height": 20,
+      "text": "Warehouse loaded by M4.3",
+      "originalText": "Warehouse loaded by M4.3",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#1e1e1e",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [],
+      "textAlign": "left"
+    },
+    {
+      "type": "rectangle",
+      "id": "legend-test-swatch",
+      "x": 620,
+      "y": 841,
+      "width": 28,
+      "height": 20,
+      "roundness": {
+        "type": 3
+      },
+      "backgroundColor": "#b2f2bb",
+      "fillStyle": "solid",
+      "strokeColor": "#2b8a3e",
+      "strokeStyle": "solid",
+      "strokeWidth": 1,
+      "roughness": 1,
+      "groupIds": [],
+      "boundElements": []
+    },
+    {
+      "type": "text",
+      "id": "legend-test-text",
+      "x": 662,
+      "y": 841,
+      "width": 206.08,
+      "height": 20,
+      "text": "Test of the query files",
+      "originalText": "Test of the query files",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#1e1e1e",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [],
+      "textAlign": "left"
+    },
+    {
+      "type": "text",
+      "id": "legend-arrows",
+      "x": 20,
+      "y": 885,
+      "width": 1030.4,
+      "height": 40,
+      "text": "Solid arrows show what the query files read and who reads their rows. Dashed arrows show what the tests run.\nNo query writes, creates an object, or depends on the time zone, date style, locale, or search path of the session.",
+      "originalText": "Solid arrows show what the query files read and who reads their rows. Dashed arrows show what the tests run.\nNo query writes, creates an object, or depends on the time zone, date style, locale, or search path of the session.",
+      "fontSize": 16,
+      "fontFamily": 5,
+      "strokeColor": "#495057",
+      "roughness": 1,
+      "autoResize": true,
+      "groupIds": [],
+      "textAlign": "left"
+    }
+  ],
+  "appState": {
+    "viewBackgroundColor": "#ffffff"
+  },
+  "files": {}
+}
