@@ -8,9 +8,10 @@ a dashboard, and a fare prediction service.
 
 The repository contains exercise scaffolding, a pinned Scala toolchain with
 local Spark smoke tests, a verified Docker Compose stack for RustFS,
-PostgreSQL, and a Spark cluster, both retrieval modes of exercise 1, and the
-shared Spark validation and cleaned Parquet publication of exercise 2. The
-remaining application code and the end-to-end pipeline are not implemented yet.
+PostgreSQL, and a Spark cluster, both retrieval modes of exercise 1, the
+shared Spark validation and cleaned Parquet publication of exercise 2, and the
+warehouse scripts of exercise 3. The remaining application code and the
+end-to-end pipeline are not implemented yet.
 Independent UV projects provide pinned Python development tools and a verified
 Marimo smoke notebook. M1.1 development toolchain checks and M1.3 infrastructure
 checks are complete. M2.1 source identification is complete, and M2.2 stages and
@@ -24,9 +25,10 @@ it to the raw files in RustFS, quarantines rejected rows, and publishes a
 validation summary for each month.
 M3.3 publishes the accepted rows as cleaned Parquet, with a receipt for each month.
 It was verified on 8 December 2026, on the host and on the Spark cluster.
-M4.1 defines the business questions and the dimensional model of the warehouse.
+M4.1 defines the business questions and the dimensional model of the warehouse,
+and M4.2 creates its tables, constraints, and reference data in PostgreSQL.
 M6.1 defines the target, the inputs, and the evaluation protocol of the fare estimate.
-M4.2, M5.1, and M6.2 are ready to start.
+M4.3, M5.1, and M6.2 are ready to start.
 
 ## Project Structure
 
@@ -193,6 +195,24 @@ Before reading a cleaned month, run the
 publication receipt, and its stored files. Warehouse loading is not implemented yet. See
 the [validation guide](exo2_data_ingestion/README.md) for configuration, replay,
 interruption, the fields of both markers, and the cluster profile.
+
+## Warehouse
+
+Exercise 3 creates the PostgreSQL warehouse before branch 2 of exercise 2 loads
+trips. With `.env` in place, run from the repository root:
+
+```bash
+docker compose up -d postgres
+docker compose exec -T postgres sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < exo3_sql_olap/creation.sql
+docker compose exec -T postgres sh -c 'psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < exo3_sql_olap/insertion.sql
+./exo3_sql_olap/tests/run_tests.sh
+```
+
+`creation.sql` creates the schema `dw` of `nyc_taxi` and its nine tables with named
+constraints. `insertion.sql` inserts the members of every dimension. Both scripts can
+run again on a loaded warehouse. The test script checks them on a disposable database.
+Trip loading is not implemented yet. See the [warehouse scripts guide](exo3_sql_olap/README.md)
+for the constraints, rerun rules, decisions, and verified platform.
 
 ## Roadmap
 
