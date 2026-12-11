@@ -2,7 +2,9 @@ version := "0.1.0-SNAPSHOT"
 
 scalaVersion := "2.13.18"
 
-val validate = inputKey[Unit]("Validate raw months from RustFS, and publish their cleaned rows on request.")
+val validate = inputKey[Unit](
+    "Validate raw months from RustFS, and publish their cleaned rows or load the warehouse on request."
+)
 
 lazy val root = (project in file("."))
     .settings(
@@ -12,13 +14,14 @@ lazy val root = (project in file("."))
             "org.apache.spark" %% "spark-sql" % "4.2.0",
             "org.apache.spark" %% "spark-hadoop-cloud" % "4.2.0",
             "com.fasterxml.jackson.core" % "jackson-databind" % "2.21.2",
+            "org.postgresql" % "postgresql" % "42.7.15",
             "org.scalatest" %% "scalatest" % "3.2.19" % Test
         ),
         // sbt 2.0.9 forks `run` with unresolved ${OUT} and ${CSR_CACHE} classpath entries, so this task
         // resolves them through the file converter. The command reads no local file.
         validate := {
-            val requested =
-                sbt.complete.DefaultParsers.spaceDelimited("[months] [--publish-cleaned] | --help").parsed
+            val requested = sbt.complete.DefaultParsers
+                .spaceDelimited("[months] [--publish-cleaned] [--load-warehouse] | --help").parsed
             val converter = fileConverter.value
             val classpath = (Compile / fullClasspath).value
                 .map(entry => converter.toPath(entry.data).toAbsolutePath.toString)

@@ -357,8 +357,15 @@ validation summary. Replacing the rows of one `source_month` therefore replaces 
 without changing the others. The pickup date cannot play this role, because 77 pickups fall
 outside their file month. Dimensions do not depend on the month and stay unchanged. No row is
 deduplicated or merged on its trip values, because the source has no trip identifier that would
-prove that identical rows are duplicates. M4.3 defines the replacement mechanism, which remains an
-[open point](architecture.md#open-points).
+prove that identical rows are duplicates.
+
+M4.3 replaces a month with `DELETE FROM dw.fact_trip WHERE source_month = ?`, then appends the
+accepted rows of that month and checks that their count equals `rows.accepted` of its validation
+summary. This runs before the summary is written. A reader queries a month only when its summary
+is the same before and after the queries, and when, in one snapshot, `fact_trip` counts
+`rows.accepted` rows of the month, none without the key of a date that `dim_date` holds. The
+[warehouse load](../exo2_data_ingestion/README.md#branch-2-warehouse-load) gives this rule and
+describes the steps, their failure cases, and their limits.
 
 ## Logical Schema
 

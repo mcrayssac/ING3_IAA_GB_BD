@@ -1,6 +1,7 @@
 package nyctaxi.validation
 
 import nyctaxi.contract.Month
+import nyctaxi.warehouse.WarehouseSettings
 import org.scalatest.funsuite.AnyFunSuite
 
 class ValidationConfigSpec extends AnyFunSuite {
@@ -8,6 +9,7 @@ class ValidationConfigSpec extends AnyFunSuite {
         val defaults = ValidationConfig.parse(Map.empty)
         assert(defaults.months == Month.selected && defaults.master == "local[2]")
         assert(defaults.storage.bucket == "nyc-taxi" && !defaults.publishCleaned)
+        assert(!defaults.loadWarehouse && defaults.warehouse.isEmpty)
         assert(ValidationConfig.parse(Map("TAXI_MONTHS" -> "2026-07, 2026-05")).months ==
             Vector(Month("2026-07"), Month("2026-05")))
     }
@@ -34,5 +36,17 @@ class ValidationConfigSpec extends AnyFunSuite {
         )
         assert(error.getMessage.contains("requires spark-submit inside the Compose network"))
         assert(ValidationConfig.parse(Map("SPARK_MASTER" -> "local[2]")).master == "local[2]")
+    }
+
+    test("the warehouse settings enable the load, and no setting or message reveals a credential") {
+        val password = "config-password-value"
+        val secret = "storage-secret-value"
+        val storageOnly = ValidationConfig.parse(Map("S3_SECRET_KEY" -> secret))
+        assert(storageOnly.redact(s"denied: $password, $secret") == s"denied: $password, [redacted]")
+        val warehouse = WarehouseSettings.parse(Map("PG_PASSWORD" -> password))
+        val config = storageOnly.copy(warehouse = Some(warehouse))
+        assert(config.loadWarehouse && !config.toString.contains(password))
+        assert(!config.toString.contains(secret))
+        assert(config.redact(s"denied: $password, $secret") == "denied: [redacted], [redacted]")
     }
 }

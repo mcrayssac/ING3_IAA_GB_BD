@@ -11,6 +11,7 @@ import sun.misc.Signal
 /** Every launch path shares this parsing and exit-code mapping, so it is tested without storage. */
 class ValidateSpec extends AnyFunSuite {
     private val secret = "cli-secret-value"
+    private val password = "cli-password-value"
     private val may = Month("2026-05")
     private val june = Month("2026-06")
 
@@ -43,6 +44,8 @@ class ValidateSpec extends AnyFunSuite {
         Console.withOut(out)(Validate.main(Array("--help")))
         assert(out.toString(UTF_8).startsWith("Usage: validate [months] | --help"))
         assert(out.toString(UTF_8).contains("validate [months] --publish-cleaned"))
+        assert(out.toString(UTF_8).contains("validate [months] --publish-cleaned --load-warehouse"))
+        assert(out.toString(UTF_8).contains("PG_PASSWORD has no default and must be set"))
     }
 
     test("a positional month list overrides TAXI_MONTHS") {
@@ -66,8 +69,39 @@ class ValidateSpec extends AnyFunSuite {
         assert(parsed(flag, "2026-06,2026-05") == ((true, Vector("2026-06", "2026-05"))))
     }
 
+    test("--load-warehouse is off by default and combines with the other flag and the months in any order") {
+        val flag = "--load-warehouse"
+        val env = Map("TAXI_MONTHS" -> "2026-07", "PG_PASSWORD" -> password)
+        def parsed(args: String*) = {
+            val config = Validate.parse(args.toArray, env)
+            (config.publishCleaned, config.loadWarehouse, config.months.map(_.value))
+        }
+        assert(parsed() == ((false, false, Vector("2026-07"))))
+        assert(parsed("--publish-cleaned") == ((true, false, Vector("2026-07"))))
+        assert(parsed(flag) == ((false, true, Vector("2026-07"))))
+        assert(parsed("2026-06", flag) == ((false, true, Vector("2026-06"))))
+        val orders = Vector(
+            Seq(flag, "--publish-cleaned", "2026-06"),
+            Seq("--publish-cleaned", "2026-06", flag),
+            Seq("2026-06", flag, "--publish-cleaned")
+        )
+        for (args <- orders) assert(parsed(args: _*) == ((true, true, Vector("2026-06"))))
+        assert(Validate.parse(Array(flag), env).warehouse.map(_.url).contains(
+            "jdbc:postgresql://localhost:5432/nyc_taxi"
+        ))
+    }
+
+    test("the PG settings, PG_PASSWORD included, are read only with --load-warehouse") {
+        val invalid = Map("PG_PORT" -> "0", "PG_SCHEMA" -> s"dw;$password")
+        assert(Validate.parse(Array.empty, invalid).warehouse.isEmpty)
+        assert(Validate.parse(Array("--publish-cleaned"), Map.empty).warehouse.isEmpty)
+        val error = intercept[IllegalArgumentException](Validate.parse(Array("--load-warehouse"), Map.empty))
+        assert(error.getMessage.endsWith("PG_PASSWORD must be set. The command does not load .env"))
+    }
+
     test("invalid arguments and settings exit 2 before any run, without credentials") {
         val env = Map("S3_SECRET_KEY" -> secret)
+        val pg = env + ("PG_PASSWORD" -> password)
         val invalid = Vector(
             (Array("2026-05", "2026-06"), env),
             (Array("--refresh"), env),
@@ -77,12 +111,20 @@ class ValidateSpec extends AnyFunSuite {
             (Array("2026-05", "--publish-cleaned", "2026-06"), env),
             (Array("2026-08"), env),
             (Array.empty[String], env + ("SPARK_MASTER" -> "yarn")),
-            (Array.empty[String], env + ("S3_ENDPOINT" -> s"http://$secret@localhost:9000"))
+            (Array.empty[String], env + ("S3_ENDPOINT" -> s"http://$secret@localhost:9000")),
+            (Array("--load-warehouse", "--load-warehouse"), pg),
+            (Array("--load-warehouse", "--help"), pg),
+            (Array("--load-warehouse"), env),
+            (Array("--load-warehouse"), env + ("PG_PASSWORD" -> " ")),
+            (Array("--load-warehouse"), pg + ("PG_SCHEMA" -> s"dw;$password")),
+            (Array("--load-warehouse"), pg + ("PG_DATABASE" -> s"nyc_taxi?password=$password")),
+            (Array("--load-warehouse"), pg + ("PG_HOST" -> s"$password@localhost"))
         )
         for ((args, values) <- invalid) {
             val (code, printed) =
                 captured(Validate.execute(() => Validate.parse(args, values), _ => fail("ran")))
-            assert(code == 2 && printed.startsWith("Configuration error:") && !printed.contains(secret))
+            assert(code == 2 && printed.startsWith("Configuration error:"))
+            assert(!printed.contains(secret) && !printed.contains(password))
         }
     }
 
@@ -121,5 +163,10 @@ class ValidateSpec extends AnyFunSuite {
         val (failed, text) =
             captured(Validate.execute(() => config, _ => throw new IOException(s"failed with $secret")))
         assert(failed == 1 && text == "Validation failed: failed with [redacted]\n")
+        val credentials = Map("S3_SECRET_KEY" -> secret, "PG_PASSWORD" -> password)
+        val loading = Validate.parse(Array("--load-warehouse"), credentials)
+        val error = new IOException(s"failed with $secret and $password")
+        val (stopped, message) = captured(Validate.execute(() => loading, _ => throw error))
+        assert(stopped == 1 && message == "Validation failed: failed with [redacted] and [redacted]\n")
     }
 }

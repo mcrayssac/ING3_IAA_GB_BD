@@ -27,7 +27,9 @@ M3.3 publishes the accepted rows as cleaned Parquet, with a receipt for each mon
 It was verified on 8 December 2026, on the host and on the Spark cluster.
 M4.1 defines the business questions and the dimensional model of the warehouse,
 and M4.2 creates its tables, constraints, and reference data in PostgreSQL.
-M4.3, M5.1, and M6.1 are ready to start.
+M4.3 loads the accepted rows into the warehouse in the same Spark job. It was verified
+on 10 December 2026, on the host and on the Spark cluster.
+M4.4, M5.1, M5.2, and M6.1 are ready to start.
 
 ## Project Structure
 

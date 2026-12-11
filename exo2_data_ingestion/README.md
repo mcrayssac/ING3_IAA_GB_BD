@@ -1,4 +1,4 @@
-# Shared Trip Validation and Cleaned Parquet
+# Shared Trip Validation, Cleaned Parquet, and Warehouse Load
 
 The `validate` command checks the raw May to July 2026 trip files once, against
 version 1 of the [cleaned data contract](../docs/cleaned-data-contract.md). For each
@@ -10,14 +10,20 @@ Parquet and certifies them with a publication receipt (M3.3). Without this flag,
 nothing under `nyc_cleaned/` changes. Programs that read the cleaned files must first
 [check the markers and the stored files](#reading-a-cleaned-month).
 
-The command never reads `data/raw/`, never changes raw or reference objects, and
-removes no duplicate row. It writes nothing to PostgreSQL.
+With `--load-warehouse`, the same run also replaces the rows of each month in the
+`dw.fact_trip` table of PostgreSQL, before the markers are written (M4.3). Without
+this flag, the command opens no PostgreSQL connection. The two flags combine, and both
+branches read the same validated rows in the same Spark job. Programs that query the
+warehouse must first [check the month](#branch-2-warehouse-load).
+
+The command never reads `data/raw/`, never changes raw or reference objects, warehouse
+tables, or dimension members, and removes no duplicate row.
 
 ## Workflow
 
 This diagram follows a run without `--publish-cleaned`:
 
-[![M3.2 workflow. sbt validate, runMain Validate, or spark-submit parses the configuration and reads the zone lookup once. For each month, the raw object is identified by size and SHA-256, its schema is checked, and every row is adjudicated once. Inside one persisted evaluation, the summary is computed, the rejected rows are staged and read back, the old summary is withdrawn, the quarantine partition is replaced and verified, and the new summary is written last. A blocked month changes no object. The start and end of each month are logged, and a final report lists every requested month, also after an interruption. The accepted rows reach the cleaned Parquet writer of M3.3 only with --publish-cleaned, and the PostgreSQL loader of M4.3 is planned.](../docs/diagrams/m3-2-shared-validation.svg)](../docs/diagrams/m3-2-shared-validation.svg)
+[![M3.2 workflow. sbt validate, runMain Validate, or spark-submit parses the configuration and reads the zone lookup once. For each month, the raw object is identified by size and SHA-256, its schema is checked, and every row is adjudicated once. Inside one persisted evaluation, the summary is computed, the rejected rows are staged and read back, the old summary is withdrawn, the quarantine partition is replaced and verified, and the new summary is written last. A blocked month changes no object. The start and end of each month are logged, and a final report lists every requested month, also after an interruption. The accepted rows reach the cleaned Parquet writer of M3.3 only with --publish-cleaned, and the PostgreSQL loader of M4.3 only with --load-warehouse.](../docs/diagrams/m3-2-shared-validation.svg)](../docs/diagrams/m3-2-shared-validation.svg)
 
 [Editable Excalidraw source](../docs/diagrams/m3-2-shared-validation.excalidraw).
 
@@ -26,6 +32,13 @@ With the flag, the same run also publishes the accepted rows:
 [![M3.3 workflow. One validation per month feeds two outputs. Every run stages the rejected rows outside the quarantine dataset, withdraws summary.json, replaces the quarantine partition, and writes summary.json. Only with --publish-cleaned, the run also stages the accepted rows outside the cleaned dataset, withdraws publication.json after summary.json, replaces the cleaned partition, and writes publication.json once both partitions are verified. summary.json is withdrawn first and written last. A reader uses the month only when both markers exist and agree on the contract, the inputs, and the rows, and when the stored files are exactly those that publication.json lists.](../docs/diagrams/m3-3-cleaned-publication.svg)](../docs/diagrams/m3-3-cleaned-publication.svg)
 
 [Editable Excalidraw source](../docs/diagrams/m3-3-cleaned-publication.excalidraw).
+
+With `--load-warehouse`, the same run also loads the accepted rows into the warehouse,
+with or without `--publish-cleaned`:
+
+[![M4.3 workflow. validate --load-warehouse first reads dw.dim_date once per run, and an unreadable or empty calendar blocks every month. Each month is validated once, and every branch shares the result. Every run stages the rejected rows, withdraws summary.json, replaces the quarantine partition, and writes summary.json last. Only with --publish-cleaned, the run also stages the accepted rows, withdraws publication.json after summary.json, replaces the cleaned partition, and writes publication.json before summary.json. Only with --load-warehouse, after the partitions are read back and before both markers, FactTrip maps the accepted rows to the 32 columns of dw.fact_trip, the driver deletes the rows of the source month, the executors append the new rows through Spark JDBC, and the driver checks the row count and the calendar keys. A failed or interrupted load leaves the month without publication.json and summary.json, with rows absent or partial, until a replay with the same flags. A dashboard queries a month only when summary.json is the same before and after the read, and when one snapshot of dw.fact_trip shows rows.accepted rows of that month, none missing its date key.](../docs/diagrams/m4-3-warehouse-ingestion.svg)](../docs/diagrams/m4-3-warehouse-ingestion.svg)
+
+[Editable Excalidraw source](../docs/diagrams/m4-3-warehouse-ingestion.excalidraw).
 
 ## Prerequisites and Run
 
@@ -54,10 +67,21 @@ sbt --batch 'validate --help; shutdown'
 sbt --batch 'runMain nyctaxi.cli.Validate 2026-06 --publish-cleaned; shutdown'
 ```
 
+`--load-warehouse` also needs the `postgres` service, with the tables and dimension
+members of [`creation.sql` and `insertion.sql`](../exo3_sql_olap/README.md), and the
+password of `.env`. The first line below reads it without printing it:
+
+```bash
+export PG_PASSWORD="$(sed -n 's/^PG_PASSWORD=//p' ../.env)"
+sbt --batch 'validate --load-warehouse; shutdown'
+sbt --batch 'validate 2026-06 --publish-cleaned --load-warehouse; shutdown'
+```
+
 Both forms launch `nyctaxi.cli.Validate`, the main class that `spark-submit` also
 uses. An optional comma-separated month list overrides `TAXI_MONTHS`. The
-`--publish-cleaned` flag goes before or after the months and has no environment
-variable. Any other argument is rejected with exit status 2.
+`--publish-cleaned` and `--load-warehouse` flags go before or after the months, in any
+order, and have no environment variable. Any other argument is rejected with exit
+status 2.
 
 | Setting | Default | Constraint |
 |---|---|---|
@@ -66,6 +90,18 @@ variable. Any other argument is rejected with exit status 2.
 | `S3_ENDPOINT` | `http://localhost:9000` | HTTP(S) origin without embedded credentials |
 | `S3_BUCKET` | `nyc-taxi` | Valid bucket name |
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `rustfsadmin` | Nonempty, never printed or recorded |
+| `PG_HOST` | `localhost` | Host name or IPv4 address |
+| `PG_PORT` | `5432` | 1 to 65535 |
+| `PG_DATABASE` | `nyc_taxi` | Letters, digits, and underscores |
+| `PG_USER` | `nyc_taxi` | Nonempty |
+| `PG_PASSWORD` | None | Nonempty, never printed or recorded |
+| `PG_SCHEMA` | `dw` | Lowercase unquoted identifier |
+
+The `PG_*` settings are read only with `--load-warehouse`, so a run without the flag
+needs no `PG_PASSWORD`. The JDBC URL is
+`jdbc:postgresql://${PG_HOST}:${PG_PORT}/${PG_DATABASE}` and holds no credential. The
+user and the password travel as connection properties, and the password is replaced by
+`[redacted]` in every printed message.
 
 The application reads process environment variables and does not load `.env`.
 Restart the sbt server after environment or JDK changes. The sbt launches fork a
@@ -85,12 +121,14 @@ Summary: 1/1 months validated
 ```
 
 With `--publish-cleaned`, the `OK` line of a month ends with the keys of both markers,
-`, summary <summary key>, publication <receipt key>`.
+`, summary <summary key>, publication <receipt key>`. With `--load-warehouse`, it then
+ends with the number of rows that `dw.fact_trip` holds for the month after the load,
+`, fact_trip rows <count>`.
 
 | Status in the report | Meaning |
 |---|---|
-| `OK` | The month is validated and its summary is written. With `--publish-cleaned`, its cleaned partition and its receipt are written too |
-| `BLOCKED` | A month-level rule of the contract failed, and no object changed |
+| `OK` | The month is validated and its summary is written. With `--publish-cleaned`, its cleaned partition and its receipt are written too. With `--load-warehouse`, its warehouse rows are loaded and checked before the markers |
+| `BLOCKED` | A month-level rule of the contract, the zone lookup, or the warehouse calendar was refused. No object and no warehouse row changed |
 | `FAILED` | Any other error, described on the line |
 | `INTERRUPTED` | The month was running when Ctrl-C arrived. The line gives the state of its summary |
 | `NOT STARTED` | Ctrl-C arrived before this month, and this run changed nothing for it |
@@ -105,20 +143,23 @@ of the month moved to disk.
 
 ## What Happens to a Month
 
-The zone lookup is read once per run. Months are then processed one at a time and
-fail independently. The first part changes no object:
+The zone lookup is read once per run. With `--load-warehouse`, the run then checks that
+the rows come from version 1 of the contract, that `dw.fact_trip` exists, and reads the
+dates of `dw.dim_date` once. Months are then processed one at a time and fail
+independently. The first part changes no object:
 
 - The raw object `nyc_raw/yellow_tripdata_YYYY-MM.parquet` is read once to record its
     size and SHA-256.
 - The schema is compared with the variant that the contract lists for this month.
     June or July without `request_source` does not match, and neither does May with it.
 - Every row is adjudicated, and the result is persisted in memory with overflow to
-    disk. The summary and both outputs read this single evaluation.
+    disk. The summary and every output read this single evaluation.
 - The summary is computed, which checks that rows read equal rows accepted plus rows
     rejected.
 
-The outputs are then written in the order of the second diagram. Steps 2, 4, 6, and 7
-run only with `--publish-cleaned`.
+The outputs are then written in the order of the third diagram. Steps 2, 4, and 6 and
+the receipt of step 7 run only with `--publish-cleaned`. The warehouse load of step 7
+runs only with `--load-warehouse`.
 
 1. Staging files left by a stopped run are removed. The rejected rows are written to
     `nyc_quarantine/_staging_YYYY-MM/`, then read back in full to check their columns
@@ -132,16 +173,21 @@ run only with `--publish-cleaned`.
 5. The files of the public quarantine partition are deleted and the staged files take
     their place. Other months are not touched.
 6. The cleaned partition is replaced in the same way.
-7. Both public partitions are read back. Each must hold exactly the moved files and
-    the expected number of rows. The new receipt is then written.
-8. The new summary is written. Without `--publish-cleaned`, the quarantine partition
-    is read back and checked just before.
+7. The quarantine partition is read back, and with `--publish-cleaned` the cleaned
+    partition too. Each must hold exactly the moved files and the expected number of
+    rows. With `--load-warehouse`, the rows of the month in `dw.fact_trip` are then
+    replaced and checked, as the [warehouse load](#branch-2-warehouse-load) describes.
+    With `--publish-cleaned`, the new receipt is written last.
+8. The new summary is written.
 
 A missing raw object, a missing lookup, a lookup with another SHA-256, a repeated
 `LocationID`, or an unexpected schema blocks the month before any row is adjudicated.
-A lookup problem blocks every requested month. A blocked month changes no object, so
-its earlier partitions and markers stay as they were. The `BLOCKED` line names the
-cause. For a schema, it lists each column that is missing or was not reviewed:
+A lookup problem blocks every requested month. With `--load-warehouse`, so does a
+warehouse that cannot be reached, a missing `dw.fact_trip`, an empty `dw.dim_date`, or
+another contract version, before any month starts. A blocked month changes no object
+and no warehouse row, so its earlier partitions, markers, and warehouse rows stay as
+they were. The `BLOCKED` line names the cause. For a schema, it lists each column that
+is missing or was not reviewed:
 
 ```text
 2026-06: BLOCKED 2026-06 differs from schema variant B: request_source string missing
@@ -161,6 +207,18 @@ completed:
 | After step 3, with the receipt still in place | None | Unchanged | Any successful run of the month |
 | After step 4, before the new receipt | None | No receipt, and the partition can be empty or partial | A run with `--publish-cleaned` |
 | After step 7, before the new summary | None | New and verified | Any successful run of the month |
+
+With `--load-warehouse`, the load of step 7 deletes the rows of the month in
+`dw.fact_trip` before it appends the new ones. A run that stops during the load or its
+check leaves the month without summary, and without receipt when it also had
+`--publish-cleaned`. Its warehouse rows can be absent, partial, or duplicated, or lack
+date keys, and the rows of other months are not touched. A run without
+`--load-warehouse` restores the summary only and leaves these rows as they are. The
+[warehouse rule](#branch-2-warehouse-load) then refuses the month while its rows are
+absent, partial, or duplicated, or while a row lacks the key of a date that
+`dw.dim_date` holds. It accepts the month when its rows are complete with their keys,
+as after a run that stopped once its check had passed. A replay with `--load-warehouse`
+restores the month in every case.
 
 - After step 3, the quarantine partition can be empty or partial. Its readers must
     check that the summary exists.
@@ -192,8 +250,8 @@ completed:
     [observed cases](../docs/data-sources.md#interruption-storage-failure-and-simultaneous-runs).
 
 After an interruption, the command reads the summary of the running month again. The
-`INTERRUPTED` line then says what to do. A replay keeps the `--publish-cleaned` flag of
-the interrupted run:
+`INTERRUPTED` line then says what to do. A replay keeps the `--publish-cleaned` and
+`--load-warehouse` flags of the interrupted run:
 
 | Message | Action |
 |---|---|
@@ -435,8 +493,91 @@ afterwards.
 
 Inside this block, [`MonthOutputs`](src/main/scala/nyctaxi/validation/MonthOutputs.scala)
 stages the rejected view. With `--publish-cleaned`, it also stages the accepted view as
-cleaned Parquet. M4.3 will load the same accepted view into PostgreSQL, in the same block
-and the same Spark job. Neither branch repeats a rule or reads the output of the other.
+cleaned Parquet. With `--load-warehouse`, the same accepted view is loaded into
+PostgreSQL, in the same block and the same Spark job. Neither branch repeats a rule or
+reads the output of the other.
+
+## Branch 2 Warehouse Load
+
+With `--load-warehouse`, [`PostgresWarehouse`](src/main/scala/nyctaxi/warehouse/Warehouse.scala)
+writes into the tables that [`creation.sql`](../exo3_sql_olap/creation.sql) creates and
+[`insertion.sql`](../exo3_sql_olap/insertion.sql) fills. It never creates, alters, or
+empties a table, and never adds a dimension member. Before the first month, the run
+reads the dates of `dw.dim_date` once. Then, for each month that is not blocked, after
+the public partitions are read back:
+
+1. [`FactTrip.from`](src/main/scala/nyctaxi/warehouse/FactTrip.scala) maps the accepted
+    rows to the 32 columns of `dw.fact_trip` other than `trip_id`, which PostgreSQL
+    generates. It follows the [column mapping](../docs/dimensional-model.md#column-mapping)
+    and the [join policy](../docs/dimensional-model.md#join-policy). A code or a zone goes
+    to its `_unrecognized` column when the contract raised its flag, and to its key column
+    otherwise. `pickup_date_key` and `pickup_hour` come from the pickup wall clock, and the
+    date key is NULL for a date outside `dw.dim_date`. No row is added, removed, or
+    merged.
+2. The driver runs `DELETE FROM dw.fact_trip WHERE source_month = ?` for the month.
+    Other months are not touched.
+3. The executors append the rows through Spark JDBC, with 4 connections and batches of
+    10,000 rows. Timestamps travel as text, so PostgreSQL stores the wall clock as
+    published, whatever the time zone of the JVM or of the Spark session.
+4. The driver counts the rows of the month, which must equal `rows.accepted` of the
+    summary. Every pickup whose date is in `dw.dim_date` must also have its date key.
+
+The receipt and the summary are written only after these four steps. Any failure,
+such as a missing dimension member that violates a foreign key, ends the month
+`FAILED`. Its line gives the cause, and never the password.
+
+A program that queries the warehouse, such as the M5.2 dashboard, reads a month only
+when these three checks pass. They depend on the state of the warehouse, never on the
+history of the runs:
+
+1. Its `summary.json` exists. The reader keeps it.
+2. In a read-only `REPEATABLE READ` transaction, the query below runs first and returns
+    `rows.accepted` of the summary and 0. The queries of the month then run in the same
+    transaction. PostgreSQL takes the snapshot at the first query, not at `BEGIN`, so
+    the check and the queries read the same rows.
+3. After the transaction, the reader reads the summary again and requires the same
+    content, `completedAt` included. Otherwise, it discards the result.
+
+```sql
+BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;
+SELECT count(trip_id) AS trips,
+    count(*) FILTER (
+        WHERE pickup_date_key IS NULL
+            AND tpep_pickup_datetime::date IN (SELECT full_date FROM dw.dim_date)
+    ) AS trips_without_date_key
+FROM dw.fact_trip
+WHERE source_month = '2026-06';
+-- queries of the month, in the same transaction
+COMMIT;
+```
+
+The query uses the predicate of the check that ends the load. A single statement that
+computes both the check and the result of the month can replace the transaction. As for
+a [cleaned month](#reading-a-cleaned-month), a run of the month that withdraws or
+rewrites the summary between the two readings makes them differ.
+
+- A count other than `rows.accepted` means that the rows of the month are absent,
+    partial, being loaded, or duplicated.
+- A nonzero `trips_without_date_key` means that some date keys are stale, because
+    `dw.dim_date` was extended during or after the load.
+- In both cases, the month needs a replay with `--load-warehouse`. After an extension of
+    `dw.dim_date`, a month already loaded fails the check as soon as one of its pickups
+    falls on a new day, until its replay. The
+    [calendar extension](../exo3_sql_olap/README.md#rerun-and-calendar-extension)
+    therefore replays every month already loaded.
+
+The month keeps the `source_month` of its file, even for the 77 pickups outside it, as
+the [dimensional model](../docs/dimensional-model.md#month-replacement) explains.
+
+The limits of the load are tagged `LIMIT:` in the source:
+
+- Only one run may write a month at a time, and no lock enforces it.
+- The deletion and the inserts are separate transactions, so a failure between them
+    leaves the month empty or partial until a replay.
+- A Spark task run again after its transaction committed inserts its rows twice. The
+    count then fails the month, and a replay removes the duplicates.
+- No socket timeout is set, and a running JDBC call ignores Ctrl-C. The run stops after
+    the call returns. A server that stops answering holds the run until a second Ctrl-C.
 
 ## Cluster Profile
 
@@ -461,6 +602,21 @@ writes the markers. The executors read the raw Parquet ranges, evaluate the rule
 the persisted month, and write the staged files. `spark-submit` ships the application
 jar to them.
 
+The containers also provide the `PG_*` settings of `.env`, with `PG_HOST=postgres`.
+With `--load-warehouse`, the driver and the executors also need the PostgreSQL JDBC
+driver. The `--packages` option replaces the `spark.jars.packages` value of
+`spark-defaults.conf`, so it lists the S3A package again:
+
+```bash
+docker compose exec -T spark-master /opt/spark/bin/spark-submit \
+    --master spark://spark-master:7077 --deploy-mode client \
+    --packages org.apache.spark:spark-hadoop-cloud_2.13:4.2.0,org.postgresql:postgresql:42.7.15 \
+    --class nyctaxi.cli.Validate /tmp/exo2.jar --publish-cleaned --load-warehouse
+```
+
+The driver deletes and counts the rows of each month. The executors open their own
+connections and insert the rows.
+
 Each worker offers 2 cores and 2 GB, and each executor uses Spark's default 1 GB
 heap. A part of each month goes to the worker disk. In the observed M3.2 run, the
 cached blocks of one worker reached about 630 MB, in addition to 757 MB of temporary
@@ -480,14 +636,18 @@ sbt --batch 'compile; testFull; shutdown'
 They run each rule on generated rows, encode the 20 worked examples of the
 contract, and execute the whole flow with and without `--publish-cleaned` on a
 temporary local directory. Failures and interruptions are injected through a test
-file system between the publication steps. Some of these tests emit Spark errors on
+file system between the publication steps. They also map the worked examples of the
+[dimensional model](../docs/dimensional-model.md#worked-examples) to fact rows, and run
+the flow with `--load-warehouse` against an in-memory warehouse that records the order
+of its calls and can fail or be interrupted. Some of these tests emit Spark errors on
 purpose.
 
-Two suites run only through an explicit command:
+Three suites run only through an explicit command:
 
 ```bash
 sbt --batch 'testOnly nyctaxi.validation.ValidationIntegrationSpec; shutdown'
 sbt --batch 'testOnly nyctaxi.validation.RealDataBaselineSpec; shutdown'
+sbt --batch 'testOnly nyctaxi.warehouse.WarehouseIntegrationSpec; shutdown'
 ```
 
 The first needs RustFS. It creates unique `m32-test-*` buckets and removes its own
@@ -496,6 +656,44 @@ leaves alone. The second needs the three trip files and the zone lookup under
 repository-root `data/`, or under `BASELINE_DATA_DIR`. It publishes each month to a
 temporary local directory, reads the cleaned files back, compares them with the measured
 baseline of the contract, and proves that no amount changed.
+
+The third needs the `postgres` service and `PG_PASSWORD`. Through the `postgres`
+maintenance database, it creates a disposable database named `m43_test_<UTC time>_<pid>`,
+runs `creation.sql` and `insertion.sql` there unchanged, and drops it at the end, also
+after a failure. It never opens `nyc_taxi`. It loads and replays months, checks that
+wall-clock values survive the JVM and session time zones of New York and Paris, and
+that a foreign key violation fails the load. It runs the check of the
+[warehouse rule](#branch-2-warehouse-load) in a read-only `REPEATABLE READ` transaction.
+The check refuses a month whose row count is right but whose rows lack their date keys,
+and it still counts the rows of a month that another connection deletes during the
+transaction. It also checks that the dimensions and the table list end as
+`insertion.sql` left them.
+
+On **11 December 2026**, after the [warehouse rule](#branch-2-warehouse-load) changed, all
+**180 ordinary tests** and the **8 warehouse integration tests** passed again in a fresh
+sbt process, on the platform of 10 December. The check of the rule, run read-only on
+`nyc_taxi`, returned the row counts of the 10 December load and no missing date key for
+each month, as the [warehouse evidence](../docs/data-sources.md#verified-warehouse-load--m43)
+records.
+
+On **10 December 2026**, all **180 ordinary tests** passed in a fresh sbt process,
+with the **7 warehouse integration tests**, the **6 RustFS integration tests**, and the
+**3 real-data tests**. The 123 checks of the [warehouse scripts](../exo3_sql_olap/README.md)
+also passed. The same day, these runs against `nyc-taxi` and `nyc_taxi` passed, in this
+order:
+
+- `validate --load-warehouse` with `local[2]` loaded **11,458,193 rows** into
+    `dw.fact_trip` in 724 seconds, sbt startup included. Each month held `rows.accepted`
+    rows of its summary, 68 rows had no date key, and the dimensions did not change.
+- `validate 2026-06 --load-warehouse` replaced the rows of June in 242 seconds. The rows
+    of May and July kept their `trip_id` values and their content, and in RustFS only the
+    summary and the quarantine file of June changed.
+- `spark-submit` on the Compose cluster with `--publish-cleaned --load-warehouse` took
+    482 seconds. Both workers ran tasks, the warehouse rows were identical to the host
+    run, and both markers of each month agreed.
+
+The [warehouse evidence](../docs/data-sources.md#verified-warehouse-load--m43) lists the
+measured values and the checks of each run.
 
 On **8 December 2026**, all **140 ordinary tests** passed in a fresh sbt process, with
 the **6 RustFS integration tests** and the **3 real-data tests**. The same day, these
@@ -545,10 +743,13 @@ These M3.2 runs date from **7 December 2026** and were not repeated:
 The [validation evidence](../docs/data-sources.md#verified-shared-validation--m32) lists
 the results and the independent checks of that day.
 
-On both dates, the platform was macOS 26.5 ARM64 with JDK 21.0.6 on the host and
+On 7 and 8 December, the platform was macOS 26.5 ARM64 with JDK 21.0.6 on the host and
 JDK 21.0.11 in the Spark containers. It used Scala 2.13.18, sbt 2.0.9, Spark 4.2.0,
 Hadoop S3A 3.5.0, RustFS 1.0.0, and Docker Engine 29.7.2. The AWS SDK version recorded
-on 7 December was 2.35.4.
+on 7 December was 2.35.4. On 10 December, the host ran macOS 27.2.1 ARM64 with
+JDK 21.0.12, and Docker Engine 29.10.1 ran RustFS 1.0.0-rc.6 and PostgreSQL 18.7. The
+Spark containers still used JDK 21.0.11, and the load used the PostgreSQL JDBC driver
+42.7.15. Scala, sbt, Spark, and Hadoop S3A kept the versions above.
 
 No real month has a rejected row, so a nonempty quarantine was only exercised with
 generated rows. The real May and June files hold no identical rows, so only generated rows
@@ -561,3 +762,7 @@ The trials on the disposable container were not repeated on the Spark cluster. E
 read the same raw file, so wrong rows behind valid markers were not tested. Neither were a
 storage that stops answering without closing its connections, Ctrl-C delivered through the
 sbt client, HTTPS endpoints, other storage, and other operating systems.
+
+A failed warehouse load was tested on PostgreSQL through a foreign key violation only.
+Ctrl-C during a real JDBC insert, a lost executor, two simultaneous loads of one month,
+and a PostgreSQL server that stops answering were not tested.
